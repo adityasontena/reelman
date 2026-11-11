@@ -105,7 +105,7 @@ export const ModelViewer3D: React.FC<Props> = ({
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.1;
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type    = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type    = THREE.PCFShadowMap;
     rendererRef.current = renderer;
 
     onCanvasReady?.(canvas);

@@ -214,7 +214,7 @@ export async function startCompositeRecording(opts: CompositeRecordOptions): Pro
       const subText = (subtitle || 'IMAGE-TO-3D GENERATION').toUpperCase();
       ctx.font = `600 10px 'Plus Jakarta Sans', system-ui, sans-serif`;
       const subTextWidth = ctx.measureText(subText).width;
-      const subBadgeW = subTextWidth + 36;
+      const subBadgeW = subTextWidth + 24;
       const subBadgeH = 22;
       const subBadgeX = (W - subBadgeW) / 2;
       const subBadgeY = isVertical ? 68 : 54;
@@ -226,17 +226,10 @@ export async function startCompositeRecording(opts: CompositeRecordOptions): Pro
       ctx.lineWidth = 1;
       ctx.stroke();
 
-      // Dot inside subtitle badge
-      ctx.beginPath();
-      ctx.arc(subBadgeX + 14, subBadgeY + subBadgeH / 2, 3, 0, Math.PI * 2);
-      ctx.fillStyle = isDark ? '#38bdf8' : '#0284c7';
-      ctx.fill();
-
-      // Subtitle text
       ctx.fillStyle = isDark ? '#94a3b8' : '#475569';
-      ctx.textAlign = 'left';
+      ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(subText, subBadgeX + 23, subBadgeY + subBadgeH / 2 + 0.5);
+      ctx.fillText(subText, subBadgeX + subBadgeW / 2, subBadgeY + subBadgeH / 2 + 0.5);
       ctx.restore();
 
       // 3. Left Card (Input 2D Image)
@@ -287,7 +280,7 @@ export async function startCompositeRecording(opts: CompositeRecordOptions): Pro
         ctx.save();
         const lText = (leftLabel || 'INPUT IMAGE').toUpperCase();
         ctx.font = `700 9px 'Plus Jakarta Sans', system-ui, sans-serif`;
-        const lBadgeW = ctx.measureText(lText).width + 28;
+        const lBadgeW = ctx.measureText(lText).width + 16;
         const lBadgeH = 22;
         const lBadgeX = leftX + 14;
         const lBadgeY = leftY + 14;
@@ -299,15 +292,10 @@ export async function startCompositeRecording(opts: CompositeRecordOptions): Pro
         ctx.lineWidth = 1;
         ctx.stroke();
 
-        ctx.beginPath();
-        ctx.arc(lBadgeX + 11, lBadgeY + lBadgeH / 2, 2.5, 0, Math.PI * 2);
-        ctx.fillStyle = isDark ? '#94a3b8' : '#64748b';
-        ctx.fill();
-
         ctx.fillStyle = badgeText;
-        ctx.textAlign = 'left';
+        ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(lText, lBadgeX + 18, lBadgeY + lBadgeH / 2 + 0.5);
+        ctx.fillText(lText, lBadgeX + lBadgeW / 2, lBadgeY + lBadgeH / 2 + 0.5);
         ctx.restore();
       }
       ctx.restore();
@@ -339,7 +327,7 @@ export async function startCompositeRecording(opts: CompositeRecordOptions): Pro
         ctx.save();
         const rText = (rightLabel || 'GENERATED 3D MODEL').toUpperCase();
         ctx.font = `700 9px 'Plus Jakarta Sans', system-ui, sans-serif`;
-        const rBadgeW = ctx.measureText(rText).width + 28;
+        const rBadgeW = ctx.measureText(rText).width + 16;
         const rBadgeH = 22;
         const rBadgeX = rightX + colW - rBadgeW - 14;
         const rBadgeY = rightY + 14;
@@ -351,54 +339,22 @@ export async function startCompositeRecording(opts: CompositeRecordOptions): Pro
         ctx.lineWidth = 1;
         ctx.stroke();
 
-        // Green dot
-        ctx.beginPath();
-        ctx.arc(rBadgeX + 11, rBadgeY + rBadgeH / 2, 2.5, 0, Math.PI * 2);
-        ctx.fillStyle = '#10b981';
-        ctx.fill();
-
         ctx.fillStyle = badgeText;
-        ctx.textAlign = 'left';
+        ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(rText, rBadgeX + 18, rBadgeY + rBadgeH / 2 + 0.5);
+        ctx.fillText(rText, rBadgeX + rBadgeW / 2, rBadgeY + rBadgeH / 2 + 0.5);
         ctx.restore();
       }
       ctx.restore();
 
-      // 5. Footer (hydrilla.ai | 360° SPIN)
+      // Footer
       ctx.save();
       const footerY = H - 20;
-
-      // Left footer: dot + hydrilla.ai
-      ctx.beginPath();
-      ctx.arc(PAD + 4, footerY, 3, 0, Math.PI * 2);
-      ctx.fillStyle = isDark ? '#94a3b8' : '#64748b';
-      ctx.fill();
-
       ctx.font = `600 10px 'Plus Jakarta Sans', system-ui, sans-serif`;
       ctx.fillStyle = textMuted;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillText('hydrilla.ai', PAD + 13, footerY);
-
-      // Right footer: 360° SPIN pill
-      const spinW = 68;
-      const spinH = 18;
-      const spinX = W - PAD - spinW;
-      const spinY = footerY - spinH / 2;
-
-      ctx.fillStyle = isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.04)';
-      drawRoundedRect(ctx, spinX, spinY, spinW, spinH, 4);
-      ctx.fill();
-      ctx.strokeStyle = isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)';
-      ctx.lineWidth = 1;
-      ctx.stroke();
-
-      ctx.font = `500 9px 'JetBrains Mono', monospace`;
-      ctx.fillStyle = isDark ? '#a1a1aa' : '#52525b';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('360° SPIN', spinX + spinW / 2, spinY + spinH / 2 + 0.5);
+      ctx.fillText('hydrilla.ai', PAD, footerY);
       ctx.restore();
     }
 

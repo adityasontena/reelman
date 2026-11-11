@@ -3,6 +3,7 @@ import { ReelCanvas }     from './components/ReelCanvas';
 import { ControlToolbar } from './components/ControlToolbar';
 import { DEFAULT_SETTINGS, type ReelSettings } from './types';
 import { startCompositeRecording }  from './lib/videoRecorder';
+import { ShowcaseStudio } from './templates/showcase';
 
 /* ══════════════════════════════════════════════════════════
    App — Hydrilla AI 3D Reel Studio
@@ -19,6 +20,7 @@ export const App: React.FC = () => {
   const isDark = settings.appTheme === 'dark';
 
   /* ── UI states ──────────────────────────────────────── */
+  const [studio, setStudio] = useState<'split' | 'showcase'>('showcase');
   const [isCleanMode, setIsCleanMode] = useState(false);
   const [isDragging,  setIsDragging]  = useState(false);
   const [isRecording, setIsRecording] = useState(false);
@@ -106,11 +108,14 @@ export const App: React.FC = () => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.key === 'h' || e.key === 'H')  setIsCleanMode(p => !p);
       if (e.key === 'Escape')               setIsCleanMode(false);
-      if (e.code === 'Space') { e.preventDefault(); setSettings(p => ({ ...p, autoRotate: !p.autoRotate })); }
+      if (e.code === 'Space' && studio === 'split') {
+        e.preventDefault();
+        setSettings(p => ({ ...p, autoRotate: !p.autoRotate }));
+      }
     };
     window.addEventListener('keydown', fn);
     return () => window.removeEventListener('keydown', fn);
-  }, []);
+  }, [studio]);
 
   /* ── Drag & drop ─────────────────────────────────────── */
   const onDragOver  = (e: React.DragEvent) => { e.preventDefault(); setIsDragging(true);  };
@@ -161,9 +166,9 @@ export const App: React.FC = () => {
   return (
     <div
       className="relative w-screen h-screen overflow-hidden flex flex-col bg-neutral-100 dark:bg-[#090a0d] text-neutral-900 dark:text-neutral-100 font-sans"
-      onDragOver={onDragOver}
-      onDragLeave={onDragLeave}
-      onDrop={onDrop}
+      onDragOver={studio === 'split' ? onDragOver : undefined}
+      onDragLeave={studio === 'split' ? onDragLeave : undefined}
+      onDrop={studio === 'split' ? onDrop : undefined}
     >
       {/* ── Drag overlay ──────────────────────────────── */}
       {isDragging && (
@@ -195,8 +200,6 @@ export const App: React.FC = () => {
           NORMAL MODE
       ══════════════════════════════════════════════════ */}
       {!isCleanMode && (
-        <>
-          {/* Top Header */}
           <header
             className="flex items-center justify-between px-6 flex-shrink-0 border-b border-neutral-200 dark:border-neutral-800/80 bg-white/90 dark:bg-[#0c0d12]/90 backdrop-blur-md"
             style={{ height: 50 }}
@@ -214,17 +217,26 @@ export const App: React.FC = () => {
                 style={{ maxWidth: 90 }}
               />
               <div className="h-3.5 w-px mx-1 bg-neutral-200 dark:bg-neutral-800" />
-              <span className="text-xs font-medium text-neutral-500">3D Reel Studio</span>
+              <div className="flex items-center gap-0.5 p-0.5 rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-100/80 dark:bg-neutral-900/80">
+                {([['showcase', 'Showcase'], ['split', 'Split']] as const).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setStudio(id)}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors ${
+                      studio === id
+                        ? 'bg-white text-neutral-900 shadow-sm dark:bg-neutral-800 dark:text-white'
+                        : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             {/* Right controls */}
             <div className="flex items-center gap-2">
-              <span
-                className="hidden md:inline text-[11px] px-2.5 py-1 rounded-md border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900/50 text-neutral-500"
-              >
-                Drop image or .glb anywhere
-              </span>
-
               {/* Theme toggle */}
               <button onClick={handleToggleTheme}
                 className="p-1.5 rounded-lg border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-600 dark:text-neutral-400 transition-colors"
@@ -248,47 +260,57 @@ export const App: React.FC = () => {
               </button>
             </div>
           </header>
+      )}
 
-          {/* Reel Stage */}
-          <main className="flex-1 overflow-hidden flex items-center justify-center p-3 min-h-0">
-            <ReelCanvas
-              ref={reelRef}
-              imageUrl={imageUrl}
-              imageEl={imageElRef.current}
-              modelUrl={modelUrl}
-              settings={settings}
-              isDark={isDark}
-              isRecording={isRecording}
-              on3DCanvas={(c) => { threeCanvasRef.current = c; }}
-            />
-          </main>
+      {studio === 'showcase' && (
+        <ShowcaseStudio
+          isDark={isDark}
+          isCleanMode={isCleanMode}
+          onExitCleanMode={() => setIsCleanMode(false)}
+          showToast={showToast}
+        />
+      )}
 
-          {/* Footer / Toolbar */}
-          <footer className="flex-shrink-0 border-t border-neutral-200 dark:border-neutral-800/80 bg-white/95 dark:bg-[#0c0d12]/95 backdrop-blur-md">
-            <ControlToolbar
-              settings={settings}
-              onUpdate={handleUpdate}
-              onImageSelected={handleImageSelected}
-              onModelSelected={handleModelSelected}
-              onReset={handleReset}
-              onToggleCleanMode={() => setIsCleanMode(true)}
-              imageFileName={imageFileName}
-              modelFileName={modelFileName}
-              isDark={isDark}
-              onToggleTheme={handleToggleTheme}
-              isRecording={isRecording}
-              recSecs={recSecs}
-              onRecord={handleRecord}
-            />
-          </footer>
-        </>
+      {!isCleanMode && studio === 'split' && (
+            <>
+              <main className="flex-1 overflow-hidden flex items-center justify-center p-3 min-h-0">
+                <ReelCanvas
+                  ref={reelRef}
+                  imageUrl={imageUrl}
+                  imageEl={imageElRef.current}
+                  modelUrl={modelUrl}
+                  settings={settings}
+                  isDark={isDark}
+                  isRecording={isRecording}
+                  on3DCanvas={(c) => { threeCanvasRef.current = c; }}
+                />
+              </main>
+
+              <footer className="flex-shrink-0 border-t border-neutral-200 dark:border-neutral-800/80 bg-white/95 dark:bg-[#0c0d12]/95 backdrop-blur-md">
+                <ControlToolbar
+                  settings={settings}
+                  onUpdate={handleUpdate}
+                  onImageSelected={handleImageSelected}
+                  onModelSelected={handleModelSelected}
+                  onReset={handleReset}
+                  onToggleCleanMode={() => setIsCleanMode(true)}
+                  imageFileName={imageFileName}
+                  modelFileName={modelFileName}
+                  isDark={isDark}
+                  onToggleTheme={handleToggleTheme}
+                  isRecording={isRecording}
+                  recSecs={recSecs}
+                  onRecord={handleRecord}
+                />
+              </footer>
+            </>
       )}
 
       {/* ══════════════════════════════════════════════════
           CLEAN MODE — No Top Collisions! All controls
           cleanly positioned at the bottom-right dock!
       ══════════════════════════════════════════════════ */}
-      {isCleanMode && (
+      {isCleanMode && studio === 'split' && (
         <>
           {/* Full-screen reel */}
           <main className="w-full h-full flex items-center justify-center p-2">

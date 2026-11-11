@@ -79,10 +79,6 @@ export const ReelCanvas = forwardRef<HTMLDivElement, ReelCanvasProps>(
               color: isDark ? '#94a3b8' : '#475569',
             }}
           >
-            <span
-              className="w-1.5 h-1.5 rounded-full"
-              style={{ background: isDark ? '#38bdf8' : '#0284c7' }}
-            />
             {settings.headerSubtitle || 'Image-to-3D Generation'}
           </div>
         </div>
@@ -114,10 +110,6 @@ export const ReelCanvas = forwardRef<HTMLDivElement, ReelCanvasProps>(
                   color: isDark ? '#cbd5e1' : '#334155',
                 }}
               >
-                <span
-                  className="w-1.5 h-1.5 rounded-full flex-shrink-0"
-                  style={{ background: isDark ? '#94a3b8' : '#64748b' }}
-                />
                 {settings.leftLabel || 'Input Image'}
               </div>
             )}
@@ -169,10 +161,6 @@ export const ReelCanvas = forwardRef<HTMLDivElement, ReelCanvasProps>(
                   color: isDark ? '#cbd5e1' : '#334155',
                 }}
               >
-                <span
-                  className="w-1.5 h-1.5 rounded-full flex-shrink-0"
-                  style={{ background: '#10b981' }}
-                />
                 {settings.rightLabel || 'Generated 3D Model'}
               </div>
             )}
@@ -197,29 +185,13 @@ export const ReelCanvas = forwardRef<HTMLDivElement, ReelCanvasProps>(
         </div>
 
         {/* ── FOOTER ─────────────────────────────────────── */}
-        <div className="relative z-10 flex-shrink-0 flex items-center justify-between pt-2.5">
-          <div className="flex items-center gap-1.5">
-            <span
-              className="w-1.5 h-1.5 rounded-full flex-shrink-0"
-              style={{ background: isDark ? '#94a3b8' : '#64748b' }}
-            />
-            <span
-              className="text-[10px] font-semibold tracking-wider uppercase"
-              style={{ color: isDark ? '#71717a' : '#71717a' }}
-            >
-              hydrilla.ai
-            </span>
-          </div>
-          <div
-            className="text-[9px] font-mono font-medium px-2 py-0.5 rounded"
-            style={{
-              background: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.04)',
-              border: isDark ? '1px solid rgba(255,255,255,0.08)' : '1px solid rgba(0,0,0,0.06)',
-              color: isDark ? '#a1a1aa' : '#52525b',
-            }}
+        <div className="relative z-10 flex-shrink-0 flex items-center pt-2.5">
+          <span
+            className="text-[10px] font-semibold tracking-wider uppercase"
+            style={{ color: '#71717a' }}
           >
-            360° SPIN
-          </div>
+            hydrilla.ai
+          </span>
         </div>
       </div>
     );

@@ -178,11 +178,10 @@ export const ControlToolbar: React.FC<Props> = ({
                 </svg>
               </div>
               <div className="flex-1 min-w-0">
-                <div className="flex items-center justify-between gap-1 mb-0.5">
+                <div className="mb-0.5">
                   <span className="text-[11px] font-semibold text-neutral-800 dark:text-neutral-200">
-                    1 · Input Image
+                    Input Image
                   </span>
-                  <span className="text-[9px] font-mono px-1.5 py-px rounded bg-neutral-200/80 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-400">PNG · JPG</span>
                 </div>
                 <p className="text-[10px] truncate text-neutral-500 dark:text-neutral-400">
                   {imageFileName || 'Click to select reference image'}
@@ -202,20 +201,15 @@ export const ControlToolbar: React.FC<Props> = ({
                 </svg>
               </div>
               <div className="flex-1 min-w-0">
-                <div className="flex items-center justify-between gap-1 mb-0.5">
+                <div className="mb-0.5">
                   <span className="text-[11px] font-semibold text-neutral-800 dark:text-neutral-200">
-                    2 · 3D Model
+                    3D Model
                   </span>
-                  <span className="text-[9px] font-mono px-1.5 py-px rounded bg-neutral-200/80 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-400">GLB</span>
                 </div>
                 <p className="text-[10px] truncate text-neutral-500 dark:text-neutral-400">
                   {modelFileName || 'Click to select .glb model'}
                 </p>
               </div>
-            </div>
-
-            <div className="flex-shrink-0 text-[10px] leading-relaxed text-neutral-500" style={{ maxWidth: 170 }}>
-              Records both <span className="font-semibold text-neutral-800 dark:text-neutral-200">Image & 3D</span> into one video
             </div>
           </div>
         )}
