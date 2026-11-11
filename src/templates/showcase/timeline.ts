@@ -3,6 +3,8 @@ export interface TimelineConfig {
   groupDuration: number;
   outroDuration: number;
   slotCount: number;
+  /** 1 = one full turn about every 12 seconds. */
+  rotationSpeed?: number;
 }
 
 export type PhaseKind = 'solo' | 'group' | 'outro';
@@ -16,6 +18,8 @@ export interface TimelineFrame {
   progress: number;
   spin: number;
   cardOpacity: number;
+  /** Solo / group mesh opacity. Fades at the edges so model swaps are invisible. */
+  modelOpacity: number;
   outroOpacity: number;
 }
 
@@ -49,20 +53,26 @@ export function frameAt(time: number, config: TimelineConfig): TimelineFrame {
   }
 
   const progress = span <= 0.001 ? 1 : Math.min(1, local / span);
-  const fade = Math.min(0.26, Math.max(0.12, span * 0.18));
-
   let cardOpacity = 0;
-  if (phase === 'solo') {
-    const inn = Math.min(1, local / fade);
-    const out = Math.min(1, (span - local) / fade);
-    cardOpacity = Math.max(0, Math.min(inn, out));
+  let modelOpacity = 0;
+  if (phase === 'solo' || phase === 'group') {
+    modelOpacity = 1;
+    if (phase === 'solo') {
+      const last = index >= config.slotCount - 1;
+      const tail = last ? easeInOut(Math.min(1, (span - local) / 0.4)) : 1;
+      cardOpacity = tail;
+    }
   }
 
   let outroOpacity = 0;
   if (phase === 'outro') {
-    const inn = Math.min(0.4, Math.max(0.15, span * 0.28));
-    outroOpacity = Math.min(1, local / inn);
+    const inn = Math.min(0.55, Math.max(0.22, span * 0.32));
+    outroOpacity = easeInOut(Math.min(1, local / inn));
   }
+
+  /** Continuous turn. Speed 1 ≈ one rotation every 12 seconds. */
+  const speed = Math.max(0.05, config.rotationSpeed ?? 1);
+  const spin = t * ((Math.PI * 2) / 12) * speed;
 
   return {
     time: t,
@@ -71,10 +81,16 @@ export function frameAt(time: number, config: TimelineConfig): TimelineFrame {
     index,
     local,
     progress,
-    spin: progress * Math.PI * 2,
+    spin,
     cardOpacity,
+    modelOpacity,
     outroOpacity,
   };
+}
+
+function easeInOut(t: number): number {
+  const c = Math.min(1, Math.max(0, t));
+  return c * c * (3 - 2 * c);
 }
 
 export function formatClock(seconds: number): string {

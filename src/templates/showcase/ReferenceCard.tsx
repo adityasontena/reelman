@@ -57,10 +57,10 @@ export const ReferenceCard: React.FC<Props> = ({ imageUrl, label, imageLook }) =
         boxShadow: '0 22px 48px rgba(0,0,0,0.24), 0 0 0 1px rgba(255,255,255,0.45)',
         containerType: 'inline-size',
         padding: `${STAGE.cardPad * 100}%`,
-        gap: '2.4%',
+        gap: '3.2%',
       }}
     >
-      <div ref={boxRef} className="flex min-h-0 flex-1 items-center justify-center">
+      <div ref={boxRef} className="flex min-h-0 flex-1 items-center justify-center overflow-hidden" style={{ borderRadius: '7%' }}>
         {imageUrl ? (
           <img
             src={imageUrl}
@@ -82,20 +82,21 @@ export const ReferenceCard: React.FC<Props> = ({ imageUrl, label, imageLook }) =
       </div>
 
       <div
-        className="flex shrink-0 items-center"
-        style={{ height: '13%', borderTop: '1px solid rgba(17,17,19,0.1)' }}
+        className="flex shrink-0 items-center justify-center"
+        style={{ height: '11%' }}
       >
         <span
           className="min-w-0 truncate"
           style={{
-            fontSize: '9.2cqw',
+            fontSize: '7.6cqw',
             fontWeight: 600,
-            letterSpacing: '-0.02em',
+            letterSpacing: '0.14em',
+            textTransform: 'uppercase',
             color: STAGE.ink,
             lineHeight: 1,
           }}
         >
-          {label || 'Input image'}
+          {label || 'Image'}
         </span>
       </div>
     </div>

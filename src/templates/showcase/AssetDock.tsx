@@ -17,6 +17,7 @@ interface Props {
   soloDuration: number;
   groupDuration: number;
   outroDuration: number;
+  rotationSpeed: number;
   cardLabel: string;
   outroTitle: string;
   outroSubtitle: string;
@@ -34,6 +35,7 @@ interface Props {
   onSolo: (v: number) => void;
   onGroup: (v: number) => void;
   onOutro: (v: number) => void;
+  onRotationSpeed: (v: number) => void;
   onCardLabel: (v: string) => void;
   onOutroTitle: (v: string) => void;
   onOutroSubtitle: (v: string) => void;
@@ -41,6 +43,7 @@ interface Props {
   onClearOutroImage: () => void;
   onStage: (id: StageId) => void;
   onSlotStage: (index: number, id: StageId) => void;
+  onFocusSlot: (index: number) => void;
   activeIndex: number;
   onOutroStyle: (id: OutroId) => void;
   onMotion: (id: EndMotionId) => void;
@@ -58,8 +61,8 @@ function StylePick<T extends string>({
 }) {
   return (
     <section>
-      <span className="mb-2 block text-[10px] font-semibold uppercase tracking-wider text-neutral-400">{label}</span>
-      <div className="grid grid-cols-5 gap-1.5">
+      <span className="mb-3 block text-[14px] font-semibold text-neutral-800 dark:text-neutral-100">{label}</span>
+      <div className="grid grid-cols-2 gap-2">
         {options.map((option) => {
           const selected = option.id === value;
           return (
@@ -68,16 +71,17 @@ function StylePick<T extends string>({
               type="button"
               aria-pressed={selected}
               onClick={() => onChange(option.id)}
-              className={`flex flex-col items-center gap-1 rounded-xl p-1 ${selected ? 'bg-neutral-100 dark:bg-neutral-800' : 'hover:bg-neutral-50 dark:hover:bg-neutral-900'}`}
+              className={`flex min-h-12 items-center gap-2.5 rounded-xl px-2.5 py-2 text-left ${
+                selected
+                  ? 'bg-neutral-900 text-white dark:bg-white dark:text-neutral-900'
+                  : 'bg-neutral-50 text-neutral-800 hover:bg-neutral-100 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800'
+              }`}
             >
               <span
-                className="block h-6 w-full rounded-md border"
-                style={{
-                  background: option.swatch,
-                  borderColor: selected ? '#18181b' : 'rgba(0,0,0,0.08)',
-                }}
+                className="block h-8 w-8 shrink-0 rounded-lg border border-black/10"
+                style={{ background: option.swatch }}
               />
-              <span className="text-[9px] font-medium leading-none text-neutral-500">{option.name}</span>
+              <span className="text-[14px] font-medium leading-tight">{option.name}</span>
             </button>
           );
         })}
@@ -94,11 +98,11 @@ function Field({
   onChange: (v: string) => void;
   textarea?: boolean;
 }) {
-  const className = 'w-full rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 text-[13px] leading-snug text-neutral-900 dark:text-neutral-100 outline-none focus:border-neutral-400 dark:focus:border-neutral-600';
-  const style = { padding: '8px 11px' };
+  const className = 'w-full rounded-xl border border-neutral-200 bg-white text-[14px] leading-snug text-neutral-900 outline-none focus:border-neutral-400 dark:border-neutral-800 dark:bg-neutral-950 dark:text-neutral-100 dark:focus:border-neutral-600';
+  const style = { padding: '11px 12px' };
   return (
-    <label className="flex flex-col gap-1">
-      <span className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400">{label}</span>
+    <label className="flex flex-col gap-2">
+      <span className="text-[14px] font-medium text-neutral-700 dark:text-neutral-200">{label}</span>
       {textarea ? (
         <textarea rows={2} value={value} onChange={(e) => onChange(e.target.value)} className={className} style={style} />
       ) : (
@@ -110,103 +114,118 @@ function Field({
 
 export const AssetDock: React.FC<Props> = ({
   slots, musicName, musicVolume,
-  soloDuration, groupDuration, outroDuration,
+  soloDuration, groupDuration, outroDuration, rotationSpeed,
   cardLabel, outroTitle, outroSubtitle, outroImageUrl, outroImageName, stageId, outroId, motionId, imageId,
   onPickImage, onPickModel, onPickMusic, onClearMusic, onVolume,
-  onSolo, onGroup, onOutro, onCardLabel, onOutroTitle, onOutroSubtitle,
+  onSolo, onGroup, onOutro, onRotationSpeed, onCardLabel, onOutroTitle, onOutroSubtitle,
   onPickOutroImage, onClearOutroImage,
-  onStage, onSlotStage, activeIndex, onOutroStyle, onMotion, onImageStyle, onReset,
+  onStage, onSlotStage, onFocusSlot, activeIndex, onOutroStyle, onMotion, onImageStyle, onReset,
 }) => {
   return (
-    <aside className="flex max-h-[42vh] w-full shrink-0 flex-col overflow-hidden border-b border-neutral-200 bg-white/80 dark:border-neutral-800 dark:bg-[#0c0d12]/80 md:h-full md:max-h-none md:w-[392px] md:border-b-0 md:border-r">
-      <div className="flex items-center justify-between gap-3 px-4 pt-4 pb-3">
-        <h2 className="text-[15px] font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">Collectible Showcase</h2>
-        <button
-          type="button"
-          onClick={onReset}
-          className="shrink-0 rounded-lg border border-neutral-200 dark:border-neutral-800 px-2 py-1 text-[10px] font-medium text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-        >
-          Reset
-        </button>
-      </div>
+    <aside className="flex h-full min-h-0 w-[420px] min-w-[340px] shrink-0 flex-col overflow-y-auto border-r border-neutral-200 bg-white dark:border-neutral-800 dark:bg-[#0c0d12]">
+      <div className="flex flex-col gap-6 px-5 py-5">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h2 className="text-[16px] font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">Input</h2>
+            <p className="mt-1 text-[13px] text-neutral-500">Pictures and models for the reel</p>
+          </div>
+          <button
+            type="button"
+            onClick={onReset}
+            className="h-10 shrink-0 rounded-xl border border-neutral-200 px-3 text-[14px] font-medium text-neutral-600 hover:bg-neutral-100 dark:border-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-900"
+          >
+            Reset
+          </button>
+        </div>
 
-      <div className="flex-1 overflow-y-auto px-4 pb-4 flex flex-col gap-4">
-        <div className="grid grid-cols-2 gap-2">
+        <div className="flex flex-col gap-3">
           {slots.map((slot, i) => (
             <div
               key={i}
-              className={`rounded-2xl border bg-neutral-50 p-2 dark:bg-neutral-900/50 ${i === activeIndex ? 'border-neutral-900 dark:border-neutral-100' : 'border-neutral-200 dark:border-neutral-800'}`}
+              role="button"
+              tabIndex={0}
+              onClick={() => onFocusSlot(i)}
+              onKeyDown={(e) => { if (e.key === 'Enter') onFocusSlot(i); }}
+              className={`flex gap-3 rounded-2xl border p-3 ${
+                i === activeIndex
+                  ? 'border-neutral-900 dark:border-neutral-100'
+                  : 'border-neutral-200 dark:border-neutral-800'
+              }`}
             >
-              <div className="mb-1.5">
-                <span className="text-[10px] font-semibold tabular-nums text-neutral-400">{String(i + 1).padStart(2, '0')}</span>
-              </div>
               <button
                 type="button"
-                onClick={() => onPickImage(i)}
-                className="relative block aspect-[4/3] w-full overflow-hidden rounded-xl bg-white dark:bg-neutral-950"
+                onClick={(e) => { e.stopPropagation(); onPickImage(i); }}
+                className="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-neutral-100 dark:bg-neutral-950"
                 title="Replace reference image"
               >
                 <img src={slot.imageUrl} alt="" className="h-full w-full object-contain" />
               </button>
-              <button
-                type="button"
-                onClick={() => onPickModel(i)}
-                className="mt-1.5 flex w-full items-center rounded-lg px-1 py-1 text-left hover:bg-neutral-200/70 dark:hover:bg-neutral-800"
-                title="Replace GLB model"
-              >
-                <span className="truncate text-[10px] text-neutral-600 dark:text-neutral-300">{slot.modelName}</span>
-              </button>
-              <p className="truncate px-1 text-[10px] text-neutral-400">{slot.imageName}</p>
-              <label className="mt-1.5 flex items-center gap-1.5">
-                <span
-                  className="h-3.5 w-3.5 shrink-0 rounded-md border border-black/10"
-                  style={{ background: stageLook(slot.stageId).swatch }}
-                />
-                <select
-                  aria-label={`Background for picture ${i + 1}`}
-                  value={slot.stageId}
-                  onChange={(e) => onSlotStage(i, e.target.value as StageId)}
-                  className="min-w-0 flex-1 rounded-lg border border-neutral-200 bg-white text-[10px] text-neutral-800 dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-100"
-                  style={{ padding: '5px 6px' }}
+              <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                <span className="text-[13px] font-semibold tabular-nums text-neutral-400">{String(i + 1).padStart(2, '0')}</span>
+                <p className="truncate text-[14px] font-medium text-neutral-800 dark:text-neutral-100">{slot.imageName}</p>
+                <button
+                  type="button"
+                  onClick={(e) => { e.stopPropagation(); onPickModel(i); }}
+                  className="truncate text-left text-[13px] text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100"
+                  title="Replace GLB model"
                 >
-                  <optgroup label="Studio">
-                    {STAGE_LOOKS.filter((look) => look.kind === 'studio').map((look) => (
-                      <option key={look.id} value={look.id}>{look.name}</option>
-                    ))}
-                  </optgroup>
-                  <optgroup label="Outside">
-                    {STAGE_LOOKS.filter((look) => look.kind === 'outdoor').map((look) => (
-                      <option key={look.id} value={look.id}>{look.name}</option>
-                    ))}
-                  </optgroup>
-                </select>
-              </label>
+                  {slot.modelName}
+                </button>
+                <label className="mt-1 flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                  <span
+                    className="h-5 w-5 shrink-0 rounded-md border border-black/10"
+                    style={{ background: stageLook(slot.stageId).swatch }}
+                  />
+                  <select
+                    aria-label={`Background for picture ${i + 1}`}
+                    value={slot.stageId}
+                    onClick={(e) => e.stopPropagation()}
+                    onChange={(e) => onSlotStage(i, e.target.value as StageId)}
+                    className="min-w-0 flex-1 rounded-lg border border-neutral-200 bg-white text-[13px] text-neutral-800 dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-100"
+                    style={{ padding: '6px 8px' }}
+                  >
+                    <optgroup label="Studio">
+                      {STAGE_LOOKS.filter((look) => look.kind === 'studio').map((look) => (
+                        <option key={look.id} value={look.id}>{look.name}</option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="Outside">
+                      {STAGE_LOOKS.filter((look) => look.kind === 'outdoor').map((look) => (
+                        <option key={look.id} value={look.id}>{look.name}</option>
+                      ))}
+                    </optgroup>
+                  </select>
+                </label>
+              </div>
             </div>
           ))}
         </div>
 
-        <section className="rounded-2xl border border-neutral-200 dark:border-neutral-800 p-3">
-          <div className="mb-2">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400">Music</span>
-          </div>
+        <div>
+          <h2 className="text-[16px] font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">Options</h2>
+          <p className="mt-1 text-[13px] text-neutral-500">Changes update the preview</p>
+        </div>
+
+        <section className="flex flex-col gap-3">
+          <span className="text-[14px] font-semibold text-neutral-800 dark:text-neutral-100">Music</span>
           <button
             type="button"
             onClick={onPickMusic}
-            className="flex w-full items-center gap-3 rounded-xl border border-dashed border-neutral-300 dark:border-neutral-700 px-3 py-2.5 text-left hover:border-neutral-400 dark:hover:border-neutral-500"
+            className="flex h-14 w-full items-center gap-3 rounded-xl border border-dashed border-neutral-300 px-3 text-left hover:border-neutral-400 dark:border-neutral-700 dark:hover:border-neutral-500"
           >
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" />
+            <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-neutral-100 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                <path d="M9 18V5l12-2v13" />
+                <circle cx="6" cy="18" r="3" />
+                <circle cx="18" cy="16" r="3" />
               </svg>
             </span>
-            <span className="min-w-0">
-              <span className="block truncate text-[12px] font-medium text-neutral-800 dark:text-neutral-100">
-                {musicName || 'Add music'}
-              </span>
+            <span className="truncate text-[14px] font-medium text-neutral-800 dark:text-neutral-100">
+              {musicName || 'Add music'}
             </span>
           </button>
           {musicName && (
-            <div className="mt-2.5 flex items-center gap-3">
+            <div className="flex items-center gap-3">
               <input
                 type="range"
                 min={0}
@@ -214,28 +233,29 @@ export const AssetDock: React.FC<Props> = ({
                 step={0.01}
                 value={musicVolume}
                 onChange={(e) => onVolume(parseFloat(e.target.value))}
-                className="flex-1"
+                className="studio-range flex-1"
                 aria-label="Music volume"
               />
-              <button type="button" onClick={onClearMusic} className="text-[10px] font-medium text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200">
+              <button type="button" onClick={onClearMusic} className="text-[13px] font-medium text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200">
                 Remove
               </button>
             </div>
           )}
         </section>
 
-        <section className="grid grid-cols-3 gap-2">
+        <section className="flex flex-col gap-4">
           {([
-            ['Solo', soloDuration, 1.2, 6, onSolo],
-            ['Group', groupDuration, 3, 12, onGroup],
-            ['Outro', outroDuration, 1.2, 6, onOutro],
+            ['Solo', soloDuration, 2, 30, onSolo],
+            ['Group', groupDuration, 4, 16, onGroup],
+            ['Outro', outroDuration, 2, 8, onOutro],
           ] as const).map(([label, value, min, max, set]) => (
-            <label key={label} className="flex flex-col gap-1">
-              <span className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-neutral-400">
+            <label key={label} className="flex flex-col gap-2">
+              <span className="flex items-center justify-between text-[14px] font-medium text-neutral-800 dark:text-neutral-100">
                 {label}
-                <span className="font-mono normal-case tracking-normal text-neutral-500">{value.toFixed(1)}s</span>
+                <span className="font-mono text-[13px] font-normal text-neutral-500">{value.toFixed(1)}s</span>
               </span>
               <input
+                className="studio-range"
                 type="range"
                 min={min}
                 max={max}
@@ -246,18 +266,35 @@ export const AssetDock: React.FC<Props> = ({
               />
             </label>
           ))}
+          <label className="flex flex-col gap-2">
+            <span className="flex items-center justify-between text-[14px] font-medium text-neutral-800 dark:text-neutral-100">
+              Spin speed
+              <span className="font-mono text-[13px] font-normal text-neutral-500">{rotationSpeed.toFixed(1)}×</span>
+            </span>
+            <input
+              className="studio-range"
+              type="range"
+              min={0.2}
+              max={3}
+              step={0.1}
+              value={rotationSpeed}
+              onChange={(e) => onRotationSpeed(parseFloat(e.target.value))}
+              aria-label="Model rotation speed"
+            />
+          </label>
         </section>
 
         <StylePick label="Image" value={imageId} options={IMAGE_LOOKS} onChange={onImageStyle} />
         <section className="flex flex-col gap-4">
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400">Group background</span>
+          <span className="text-[14px] font-semibold text-neutral-800 dark:text-neutral-100">Group background</span>
           <StylePick label="Studio" value={stageId} options={STAGE_LOOKS.filter((look) => look.kind === 'studio')} onChange={onStage} />
           <StylePick label="Outside" value={stageId} options={STAGE_LOOKS.filter((look) => look.kind === 'outdoor')} onChange={onStage} />
         </section>
         <StylePick label="End card" value={outroId} options={OUTRO_LOOKS} onChange={onOutroStyle} />
+
         <section>
-          <span className="mb-2 block text-[10px] font-semibold uppercase tracking-wider text-neutral-400">Animation</span>
-          <div className="grid grid-cols-5 gap-1.5">
+          <span className="mb-3 block text-[14px] font-semibold text-neutral-800 dark:text-neutral-100">Animation</span>
+          <div className="flex flex-col gap-2">
             {END_MOTIONS.map((item) => {
               const selected = item.id === motionId;
               return (
@@ -266,8 +303,11 @@ export const AssetDock: React.FC<Props> = ({
                   type="button"
                   aria-pressed={selected}
                   onClick={() => onMotion(item.id)}
-                  className={`rounded-xl text-[11px] font-medium ${selected ? 'bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900' : 'bg-neutral-100 text-neutral-600 hover:bg-neutral-200 dark:bg-neutral-900 dark:text-neutral-300'}`}
-                  style={{ padding: '7px 2px' }}
+                  className={`h-11 rounded-xl px-4 text-left text-[14px] font-medium ${
+                    selected
+                      ? 'bg-neutral-900 text-white dark:bg-white dark:text-neutral-900'
+                      : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800'
+                  }`}
                 >
                   {item.name}
                 </button>
@@ -275,14 +315,15 @@ export const AssetDock: React.FC<Props> = ({
             })}
           </div>
         </section>
+
         {outroLook(outroId).photo && (
-          <section className="flex flex-col gap-1.5">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400">End image</span>
+          <section className="flex flex-col gap-2">
+            <span className="text-[14px] font-semibold text-neutral-800 dark:text-neutral-100">End image</span>
             <div className="flex items-center gap-3">
               <button
                 type="button"
                 onClick={onPickOutroImage}
-                className="relative flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-dashed border-neutral-300 bg-neutral-50 text-[10px] font-medium text-neutral-500 dark:border-neutral-700 dark:bg-neutral-950"
+                className="relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-dashed border-neutral-300 bg-neutral-50 text-[13px] font-medium text-neutral-500 dark:border-neutral-700 dark:bg-neutral-950"
               >
                 {outroImageUrl ? (
                   <img src={outroImageUrl} alt="" className="h-full w-full object-cover" />
@@ -291,12 +332,12 @@ export const AssetDock: React.FC<Props> = ({
                 )}
               </button>
               <div className="min-w-0">
-                <p className="truncate text-[12px] font-medium text-neutral-800 dark:text-neutral-100">
+                <p className="truncate text-[14px] font-medium text-neutral-800 dark:text-neutral-100">
                   {outroImageName || 'Add an image'}
                 </p>
-                <p className="text-[10px] text-neutral-400">Used on this end card</p>
+                <p className="text-[13px] text-neutral-500">Used on this end card</p>
                 {outroImageUrl && (
-                  <button type="button" onClick={onClearOutroImage} className="mt-0.5 text-[10px] font-medium text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200">
+                  <button type="button" onClick={onClearOutroImage} className="mt-1 text-[13px] font-medium text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200">
                     Remove
                   </button>
                 )}
@@ -305,7 +346,7 @@ export const AssetDock: React.FC<Props> = ({
           </section>
         )}
 
-        <section className="flex flex-col gap-2.5">
+        <section className="flex flex-col gap-4">
           <Field label="Card caption" value={cardLabel} onChange={onCardLabel} />
           <Field label="Outro title" value={outroTitle} onChange={onOutroTitle} textarea />
           <Field label="Outro line" value={outroSubtitle} onChange={onOutroSubtitle} />

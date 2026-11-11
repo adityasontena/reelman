@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { ReelCanvas }     from './components/ReelCanvas';
-import { ControlToolbar } from './components/ControlToolbar';
+import { SplitChrome } from './components/ControlToolbar';
 import { DEFAULT_SETTINGS, type ReelSettings } from './types';
 import { startCompositeRecording }  from './lib/videoRecorder';
 import { ShowcaseStudio } from './templates/showcase';
@@ -201,72 +201,65 @@ export const App: React.FC = () => {
           NORMAL MODE
       ══════════════════════════════════════════════════ */}
       {!isCleanMode && (
-          <header
-            className="flex items-center justify-between px-6 flex-shrink-0 border-b border-neutral-200 dark:border-neutral-800/80 bg-white/90 dark:bg-[#0c0d12]/90 backdrop-blur-md"
-            style={{ height: 50 }}
-          >
-            {/* Logo: icon mark + wordmark */}
-            <div className="flex items-center gap-2.5">
-              <img src="/logo/hyd01-mark.png" alt="Hydrilla mark"
-                className="h-6 w-6 object-contain flex-shrink-0"
+          <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-neutral-200 bg-white px-5 dark:border-neutral-800 dark:bg-[#0c0d12]">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <img
+                src="/logo/hyd01-mark.png"
+                alt=""
+                className="h-7 w-7 shrink-0 object-contain"
                 style={{ filter: isDark ? 'invert(1)' : 'none' }}
               />
               <img
                 src={isDark ? '/logo/hydsvg.svg' : '/logo/hydsvgblack.svg'}
                 alt="Hydrilla"
-                className="h-5 w-auto object-contain flex-shrink-0"
-                style={{ maxWidth: 90 }}
+                className="hidden h-5 w-auto shrink-0 object-contain sm:block"
+                style={{ maxWidth: 96 }}
               />
-              <div className="mx-1.5 h-4 w-px bg-neutral-200 dark:bg-neutral-800" />
-              <nav
-                aria-label="Studio"
-                className="flex items-center rounded-full bg-neutral-100 dark:bg-neutral-900"
-                style={{ padding: 3, gap: 2 }}
-              >
-                {([['showcase', 'Showcase'], ['split', 'Split'], ['poster', 'Poster']] as const).map(([id, label]) => {
-                  const selected = studio === id;
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      aria-pressed={selected}
-                      onClick={() => setStudio(id)}
-                      className={`rounded-full text-[12px] font-medium tracking-[-0.01em] transition-colors ${
-                        selected
-                          ? 'bg-neutral-900 text-white dark:bg-white dark:text-neutral-900'
-                          : 'text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100'
-                      }`}
-                      style={{ height: 28, padding: '0 14px' }}
-                    >
-                      {label}
-                    </button>
-                  );
-                })}
-              </nav>
             </div>
 
-            {/* Right controls */}
-            <div className="flex items-center gap-2">
-              {/* Theme toggle */}
-              <button onClick={handleToggleTheme}
-                className="p-1.5 rounded-lg border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-600 dark:text-neutral-400 transition-colors"
-                title="Toggle Light / Dark"
+            <nav aria-label="Studio" className="flex items-center gap-1">
+              {([['showcase', 'Showcase'], ['split', 'Split'], ['poster', 'Poster']] as const).map(([id, label]) => {
+                const selected = studio === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => setStudio(id)}
+                    className={`h-9 rounded-lg px-3.5 text-[14px] font-medium ${
+                      selected
+                        ? 'bg-neutral-900 text-white dark:bg-white dark:text-neutral-900'
+                        : 'text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 dark:hover:bg-neutral-900 dark:hover:text-neutral-100'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </nav>
+
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setIsCleanMode(true)}
+                title="Preview only"
+                className="flex h-9 w-9 items-center justify-center rounded-lg text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 dark:hover:bg-neutral-900 dark:hover:text-neutral-100"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                onClick={handleToggleTheme}
+                title={isDark ? 'Light theme' : 'Dark theme'}
+                className="flex h-9 w-9 items-center justify-center rounded-lg text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 dark:hover:bg-neutral-900 dark:hover:text-neutral-100"
               >
                 {isDark
-                  ? <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
-                  : <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                  ? <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="12" cy="12" r="5" /><line x1="12" y1="1" x2="12" y2="3" /><line x1="12" y1="21" x2="12" y2="23" /><line x1="4.22" y1="4.22" x2="5.64" y2="5.64" /><line x1="18.36" y1="18.36" x2="19.78" y2="19.78" /><line x1="1" y1="12" x2="3" y2="12" /><line x1="21" y1="12" x2="23" y2="12" /><line x1="4.22" y1="19.78" x2="5.64" y2="18.36" /><line x1="18.36" y1="5.64" x2="19.78" y2="4.22" /></svg>
+                  : <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" /></svg>
                 }
-              </button>
-
-              {/* Clean View */}
-              <button onClick={() => setIsCleanMode(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-medium border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-700 dark:text-neutral-300 transition-colors"
-              >
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
-                </svg>
-                Clean View
-                <kbd className="text-[9px] px-1 py-px rounded font-mono bg-neutral-200 dark:bg-neutral-800 text-neutral-500">H</kbd>
               </button>
             </div>
           </header>
@@ -291,38 +284,31 @@ export const App: React.FC = () => {
       )}
 
       {!isCleanMode && studio === 'split' && (
-            <>
-              <main className="flex-1 overflow-hidden flex items-center justify-center p-3 min-h-0">
-                <ReelCanvas
-                  ref={reelRef}
-                  imageUrl={imageUrl}
-                  imageEl={imageElRef.current}
-                  modelUrl={modelUrl}
-                  settings={settings}
-                  isDark={isDark}
-                  isRecording={isRecording}
-                  on3DCanvas={(c) => { threeCanvasRef.current = c; }}
-                />
-              </main>
-
-              <footer className="flex-shrink-0 border-t border-neutral-200 dark:border-neutral-800/80 bg-white/95 dark:bg-[#0c0d12]/95 backdrop-blur-md">
-                <ControlToolbar
-                  settings={settings}
-                  onUpdate={handleUpdate}
-                  onImageSelected={handleImageSelected}
-                  onModelSelected={handleModelSelected}
-                  onReset={handleReset}
-                  onToggleCleanMode={() => setIsCleanMode(true)}
-                  imageFileName={imageFileName}
-                  modelFileName={modelFileName}
-                  isDark={isDark}
-                  onToggleTheme={handleToggleTheme}
-                  isRecording={isRecording}
-                  recSecs={recSecs}
-                  onRecord={handleRecord}
-                />
-              </footer>
-            </>
+        <SplitChrome
+          settings={settings}
+          onUpdate={handleUpdate}
+          onImageSelected={handleImageSelected}
+          onModelSelected={handleModelSelected}
+          onReset={handleReset}
+          imageFileName={imageFileName}
+          imageUrl={imageUrl}
+          modelFileName={modelFileName}
+          isDark={isDark}
+          isRecording={isRecording}
+          recSecs={recSecs}
+          onRecord={handleRecord}
+        >
+          <ReelCanvas
+            ref={reelRef}
+            imageUrl={imageUrl}
+            imageEl={imageElRef.current}
+            modelUrl={modelUrl}
+            settings={settings}
+            isDark={isDark}
+            isRecording={isRecording}
+            on3DCanvas={(c) => { threeCanvasRef.current = c; }}
+          />
+        </SplitChrome>
       )}
 
       {/* ══════════════════════════════════════════════════
@@ -332,7 +318,7 @@ export const App: React.FC = () => {
       {isCleanMode && studio === 'split' && (
         <>
           {/* Full-screen reel */}
-          <main className="w-full h-full flex items-center justify-center p-2">
+          <main className="flex h-full w-full items-center justify-center p-6" style={{ containerType: 'size' }}>
             <ReelCanvas
               ref={reelRef}
               imageUrl={imageUrl}
@@ -347,7 +333,7 @@ export const App: React.FC = () => {
 
           {/* ── Unified Floating Dock (Bottom Right) ──────── */}
           {/* Exit button is right next to the record button! Logo at top is completely clear! */}
-          <div className="fixed bottom-5 right-6 z-50 flex items-center gap-2 p-1.5 rounded-2xl bg-white/90 dark:bg-[#12141a]/90 backdrop-blur-xl border border-neutral-200 dark:border-neutral-800 shadow-2xl">
+          <div className="fixed bottom-5 left-5 z-50 flex items-center gap-2 rounded-2xl border border-neutral-200 bg-white/95 p-1.5 shadow-2xl backdrop-blur-xl dark:border-neutral-800 dark:bg-[#12141a]/95">
             
             {/* 1. Exit Clean View Button */}
             <button
@@ -425,12 +411,12 @@ export const App: React.FC = () => {
               {isRecording ? (
                 <>
                   <span className="w-2.5 h-2.5 rounded-full bg-white animate-ping" />
-                  <span>Recording {recSecs != null ? `${recSecs}s` : ''}</span>
+                  <span>Exporting {recSecs != null ? `${recSecs}s` : ''}</span>
                 </>
               ) : (
                 <>
                   <span className="w-2 h-2 rounded-full bg-rose-500" />
-                  <span>Record Video</span>
+                  <span>Export</span>
                 </>
               )}
             </button>

@@ -50,8 +50,8 @@ export const DEFAULT_SETTINGS: ReelSettings = {
   headerSubtitle: 'Image-to-3D Generation',
   logoScale: 1,
 
-  leftLabel: 'Input Image',
-  rightLabel: 'Generated 3D Model',
+  leftLabel: 'Image',
+  rightLabel: '3D',
   showLabels: true,
   imageFit: 'contain',
 

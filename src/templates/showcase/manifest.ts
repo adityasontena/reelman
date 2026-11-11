@@ -14,10 +14,13 @@ export const DEMO_IMAGES = [
 ] as const;
 
 export const SHOWCASE_DEFAULTS = {
-  soloDuration: 2.5,
-  groupDuration: 6,
-  outroDuration: 2.4,
-  cardLabel: 'Input image',
+  /** 3s × 4 models + 5s group + 3s end card = 20s. */
+  soloDuration: 3,
+  groupDuration: 5,
+  outroDuration: 3,
+  /** 1 = one full turn about every 12 seconds. */
+  rotationSpeed: 1,
+  cardLabel: 'Image',
   outroTitle: 'What you upload is what you print',
   outroSubtitle: 'Create 3D Models from Images',
   musicVolume: 0.92,
@@ -25,12 +28,12 @@ export const SHOWCASE_DEFAULTS = {
 
 /** Ratios shared by the live stage and the exported frames. */
 export const STAGE = {
-  cardWidth: 0.36,
-  cardLeft: 0.03,
-  cardTop: 0.028,
+  cardWidth: 0.4,
+  cardLeft: 0.04,
+  cardTop: 0.026,
   cardAspect: 1.38,
   cardRadius: 0.055,
-  cardPad: 0.085,
+  cardPad: 0.07,
   cardFill: '#ffffff',
   wellFill: '#f2f2f4',
   ink: '#111113',

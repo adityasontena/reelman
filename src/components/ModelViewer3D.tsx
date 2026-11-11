@@ -90,8 +90,8 @@ export const ModelViewer3D: React.FC<Props> = ({
     const scene = new THREE.Scene();
     sceneRef.current = scene;
 
-    const camera = new THREE.PerspectiveCamera(40, container.clientWidth / container.clientHeight, 0.05, 500);
-    camera.position.set(0, 0.45, 3.1);
+    const camera = new THREE.PerspectiveCamera(36, container.clientWidth / container.clientHeight, 0.05, 500);
+    camera.position.set(0, 0.38, 2.55);
     cameraRef.current = camera;
 
     const renderer = new THREE.WebGLRenderer({
@@ -169,6 +169,8 @@ export const ModelViewer3D: React.FC<Props> = ({
 
     // ── Orbit Controls ───────────────────────────────
     const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.set(0, 0.12, 0);
+    camera.lookAt(controls.target);
     controls.enableDamping  = true;
     controls.dampingFactor  = 0.06;
     controls.enablePan      = false;
@@ -297,7 +299,7 @@ export const ModelViewer3D: React.FC<Props> = ({
 
         const maxDim = Math.max(size.x, size.y, size.z);
         baseDimRef.current = Math.max(maxDim, 0.001);
-        const ns = (1.5 / baseDimRef.current) * modelScale;
+        const ns = (1.7 / baseDimRef.current) * modelScale;
         pivot.scale.setScalar(ns);
         pivot.position.y = -0.75 + modelElevation;
 
@@ -346,7 +348,7 @@ export const ModelViewer3D: React.FC<Props> = ({
   useEffect(() => {
     const pivot = pivotRef.current;
     if (!pivot || !modelRef.current) return;
-    const ns = (1.5 / baseDimRef.current) * modelScale;
+    const ns = (1.7 / baseDimRef.current) * modelScale;
     pivot.scale.setScalar(ns);
     pivot.position.y = -0.75 + modelElevation;
   }, [modelScale, modelElevation]);

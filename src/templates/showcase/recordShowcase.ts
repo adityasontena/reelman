@@ -114,7 +114,16 @@ export async function recordShowcase(opts: RecordOpts): Promise<void> {
   let motionId: EndMotionId = DEFAULT_END_MOTION;
   let motionLocal = 0;
 
-  const videoStream = composite.captureStream(30);
+  const FPS = 60;
+  const BITRATE = 96_000_000;
+  const videoStream = composite.captureStream(FPS);
+  const [videoTrack] = videoStream.getVideoTracks();
+  if (videoTrack?.contentHint !== undefined) videoTrack.contentHint = 'motion';
+  try {
+    await videoTrack?.applyConstraints?.({ frameRate: FPS });
+  } catch {
+    /* browser may ignore frameRate hints */
+  }
   const tracks = [
     ...videoStream.getVideoTracks(),
     ...(audioStream ? audioStream.getAudioTracks() : []),
@@ -125,8 +134,8 @@ export async function recordShowcase(opts: RecordOpts): Promise<void> {
     : ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'];
   const mime = candidates.find((c) => MediaRecorder.isTypeSupported(c)) ?? '';
   const recorder = mime
-    ? new MediaRecorder(mixed, { mimeType: mime, videoBitsPerSecond: 50_000_000 })
-    : new MediaRecorder(mixed, { videoBitsPerSecond: 50_000_000 });
+    ? new MediaRecorder(mixed, { mimeType: mime, videoBitsPerSecond: BITRATE, bitsPerSecond: BITRATE })
+    : new MediaRecorder(mixed, { videoBitsPerSecond: BITRATE, bitsPerSecond: BITRATE });
 
   const chunks: BlobPart[] = [];
   const stopped = new Promise<void>((resolve, reject) => {
@@ -165,8 +174,8 @@ export async function recordShowcase(opts: RecordOpts): Promise<void> {
     const y = H * STAGE.cardTop;
     const pad = cardW * STAGE.cardPad;
     const radius = cardW * STAGE.cardRadius;
-    const gap = cardW * 0.024;
-    const footerH = cardH * 0.13;
+    const gap = cardW * 0.032;
+    const footerH = cardH * 0.11;
     const wellX = x + pad;
     const wellY = y + pad;
     const wellW = cardW - pad * 2;
@@ -195,20 +204,15 @@ export async function recordShowcase(opts: RecordOpts): Promise<void> {
       ctx.fill();
     }
 
-    const captionSize = (cardW - pad * 2) * 0.092;
-    const lineY = y + cardH - pad - footerH;
-    ctx.strokeStyle = 'rgba(17,17,19,0.1)';
-    ctx.lineWidth = Math.max(1, cardW * 0.003);
-    ctx.beginPath();
-    ctx.moveTo(x + pad, lineY);
-    ctx.lineTo(x + cardW - pad, lineY);
-    ctx.stroke();
+    const caption = (label || 'Image').toUpperCase();
+    const captionSize = (cardW - pad * 2) * 0.076;
+    const footerY = y + cardH - pad - footerH / 2;
     ctx.fillStyle = STAGE.ink;
     ctx.font = `600 ${Math.round(captionSize)}px "Plus Jakarta Sans", sans-serif`;
-    ctx.letterSpacing = `${-captionSize * 0.02}px`;
+    ctx.letterSpacing = `${captionSize * 0.14}px`;
     ctx.textBaseline = 'middle';
-    ctx.textAlign = 'left';
-    ctx.fillText(label || 'Input image', x + pad, lineY + footerH / 2);
+    ctx.textAlign = 'center';
+    ctx.fillText(caption, x + cardW / 2, footerY);
     ctx.letterSpacing = '0px';
     ctx.restore();
   }
@@ -556,6 +560,8 @@ export async function recordShowcase(opts: RecordOpts): Promise<void> {
     }
     ctx.fillRect(0, 0, W, H);
     if (snap.frame.phase !== 'outro') {
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(threeCanvas, 0, 0, W, H);
     }
     if (snap.frame.phase === 'solo') {
@@ -566,22 +572,34 @@ export async function recordShowcase(opts: RecordOpts): Promise<void> {
     }
   }
 
+  /** Warm a few 4K frames at the opening pose before playback and encode start. */
+  for (let i = 0; i < 4; i += 1) {
+    draw();
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  }
   onBegin();
-  recorder.start(200);
+  recorder.start(100);
   const started = performance.now();
   let raf = 0;
   let lastTick = Math.ceil(duration);
+  let frameIndex = 0;
+  const totalFrames = Math.ceil(duration * FPS);
+  const frameMs = 1000 / FPS;
 
   await new Promise<void>((resolve) => {
-    const loop = () => {
-      draw();
-      const elapsed = (performance.now() - started) / 1000;
-      const remaining = Math.max(0, Math.ceil(duration - elapsed));
-      if (remaining !== lastTick) {
-        lastTick = remaining;
-        onProgress?.(remaining);
+    const loop = (now: number) => {
+      const target = started + frameIndex * frameMs;
+      if (now + 0.5 >= target) {
+        draw();
+        frameIndex += 1;
+        const elapsed = (now - started) / 1000;
+        const remaining = Math.max(0, Math.ceil(duration - elapsed));
+        if (remaining !== lastTick) {
+          lastTick = remaining;
+          onProgress?.(remaining);
+        }
       }
-      if (elapsed < duration) {
+      if (frameIndex < totalFrames) {
         raf = requestAnimationFrame(loop);
       } else {
         resolve();
@@ -591,6 +609,7 @@ export async function recordShowcase(opts: RecordOpts): Promise<void> {
   });
 
   cancelAnimationFrame(raf);
+  draw();
   if (recorder.state === 'recording') recorder.stop();
   await stopped;
 }

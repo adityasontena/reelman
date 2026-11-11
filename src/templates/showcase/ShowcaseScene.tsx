@@ -4,12 +4,20 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { STAGE_LOOKS, type StageLook } from './looks';
 import type { PhaseKind } from './timeline';
 
+export interface CaptureSize {
+  w: number;
+  h: number;
+}
+
 interface Props {
   phaseRef: React.MutableRefObject<PhaseKind>;
   indexRef: React.MutableRefObject<number>;
   spinRef: React.MutableRefObject<number>;
+  modelOpacityRef: React.MutableRefObject<number>;
   urlsRef: React.MutableRefObject<(string | null)[]>;
   lookRef: React.MutableRefObject<StageLook>;
+  /** When set, the WebGL buffer matches this size for a sharp 4K capture. */
+  captureSizeRef?: React.MutableRefObject<CaptureSize | null>;
   onCanvasReady?: (canvas: HTMLCanvasElement | null) => void;
   onReady?: (ready: boolean) => void;
 }
@@ -67,8 +75,16 @@ function placeModel(source: THREE.Object3D, height: number, x: number, z: number
   return holder;
 }
 
+function disposePlaced(group: THREE.Object3D) {
+  group.traverse((child) => {
+    const mesh = child as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    mesh.geometry?.dispose();
+  });
+}
+
 export const ShowcaseScene: React.FC<Props> = ({
-  phaseRef, indexRef, spinRef, urlsRef, lookRef, onCanvasReady, onReady,
+  phaseRef, indexRef, spinRef, modelOpacityRef, urlsRef, lookRef, captureSizeRef, onCanvasReady, onReady,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -86,7 +102,7 @@ export const ShowcaseScene: React.FC<Props> = ({
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(32, 9 / 16, 0.05, 80);
-    camera.position.set(0, 0.95, 3.25);
+    camera.position.set(0, 0.72, 5.4);
 
     const renderer = new THREE.WebGLRenderer({
       canvas,
@@ -104,6 +120,7 @@ export const ShowcaseScene: React.FC<Props> = ({
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.setClearColor(0x000000, 0);
     onCanvasReadyRef.current?.(canvas);
+    let captureKey = '';
 
     const ambient = new THREE.AmbientLight(0xffffff, 0.72);
     scene.add(ambient);
@@ -149,8 +166,8 @@ export const ShowcaseScene: React.FC<Props> = ({
     let appliedKey = '';
     let dead = false;
 
-    const camPos = new THREE.Vector3(0, 0.95, 3.25);
-    const camLook = new THREE.Vector3(0, 0.72, 0);
+    const camPos = new THREE.Vector3(0, 0.72, 5.4);
+    const camLook = new THREE.Vector3(0, 0.66, 0);
     const lookTarget = new THREE.Vector3();
     const goalPos = new THREE.Vector3();
     const goalLook = new THREE.Vector3();
@@ -170,17 +187,22 @@ export const ShowcaseScene: React.FC<Props> = ({
       return pending;
     }
 
+    async function preloadAll() {
+      const urls = urlsRef.current.filter((u): u is string => !!u);
+      await Promise.all(urls.map((url) => getModel(url).catch(() => undefined)));
+    }
+    void preloadAll();
+
     async function layout() {
       const phase = phaseRef.current;
       const index = indexRef.current;
       const urls = urlsRef.current;
       const key = `${phase}:${index}:${urls.join('|')}`;
       if (key === appliedKey) return;
-      appliedKey = key;
       const gen = ++layoutGen;
 
       const wanted = (phase === 'group' ? urls : [urls[index] ?? null]).filter((u): u is string => !!u);
-      const missing = wanted.filter((url) => !cache.has(url) && !inflight.has(url));
+      const missing = wanted.filter((url) => !cache.has(url));
       if (missing.length) onReadyRef.current?.(false);
       try {
         await Promise.all(wanted.map((url) => getModel(url)));
@@ -192,8 +214,8 @@ export const ShowcaseScene: React.FC<Props> = ({
       }
       if (dead || gen !== layoutGen) return;
 
-      while (pivot.children.length) pivot.remove(pivot.children[0]);
-
+      /** Build the next stage off-screen, then swap in one frame so the old model stays until ready. */
+      const next = new THREE.Group();
       const outdoor = lookRef.current?.kind === 'outdoor';
       if (phase === 'group') {
         const radius = 0.78;
@@ -202,28 +224,58 @@ export const ShowcaseScene: React.FC<Props> = ({
           const source = cache.get(url);
           if (!source) return;
           const angle = (i / Math.max(urls.length, 1)) * Math.PI * 2 - Math.PI / 2;
-          pivot.add(placeModel(source, 0.92, Math.cos(angle) * radius, Math.sin(angle) * radius));
+          next.add(placeModel(source, 0.92, Math.cos(angle) * radius, Math.sin(angle) * radius));
         });
         deck.scale.setScalar(outdoor ? 2.05 : 1.7);
       } else {
         const url = urls[index] ?? null;
         const source = url ? cache.get(url) : undefined;
-        if (source) pivot.add(placeModel(source, 1.38, 0, 0));
+        if (source) next.add(placeModel(source, 1.22, 0, 0));
         deck.scale.setScalar(outdoor ? 1.35 : 1);
       }
 
+      while (pivot.children.length) {
+        const child = pivot.children[0];
+        pivot.remove(child);
+        disposePlaced(child);
+      }
+      while (next.children.length) pivot.add(next.children[0]);
+      pivot.visible = true;
+      pivot.scale.setScalar(1);
       pivot.rotation.y = spinRef.current;
+      appliedKey = key;
       setFailed(false);
       onReadyRef.current?.(true);
     }
 
-    const ro = new ResizeObserver(() => {
+    const fitRenderer = () => {
+      const capture = captureSizeRef?.current ?? null;
+      if (capture && capture.w > 1 && capture.h > 1) {
+        const key = `${capture.w}x${capture.h}`;
+        if (key !== captureKey) {
+          captureKey = key;
+          renderer.setPixelRatio(1);
+          renderer.setSize(capture.w, capture.h, false);
+          camera.aspect = capture.w / capture.h;
+          camera.updateProjectionMatrix();
+        }
+        return;
+      }
+      if (captureKey) {
+        captureKey = '';
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      }
       const w = container.clientWidth;
       const h = container.clientHeight;
       if (w < 2 || h < 2) return;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
+    };
+
+    const ro = new ResizeObserver(() => {
+      if (captureSizeRef?.current) return;
+      fitRenderer();
     });
     ro.observe(container);
 
@@ -248,20 +300,29 @@ export const ShowcaseScene: React.FC<Props> = ({
 
     let raf = 0;
     const animate = () => {
+      fitRenderer();
       applyLook();
       const phase = phaseRef.current;
       const grouped = phase === 'group';
-      goalPos.set(grouped ? 0.2 : -0.48, grouped ? 1.85 : 0.78, grouped ? 5.15 : 3.9);
-      goalLook.set(grouped ? 0 : -0.12, grouped ? 0.38 : 0.62, 0);
+      // Centered portrait framing. The figure is fully on screen, under the
+      // reference card, with even space at the sides for a phone.
+      goalPos.set(0, grouped ? 1.55 : 0.72, grouped ? 6.1 : 5.4);
+      goalLook.set(0, grouped ? 0.4 : 0.66, 0);
       goalPos.z -= (spinRef.current / (Math.PI * 2)) * (grouped ? 0.22 : 0.18);
 
-      camPos.lerp(goalPos, 0.08);
-      camLook.lerp(goalLook, 0.08);
+      const capturing = Boolean(captureSizeRef?.current);
+      const ease = capturing ? 0.12 : 0.06;
+      camPos.lerp(goalPos, ease);
+      camLook.lerp(goalLook, ease);
       camera.position.copy(camPos);
       lookTarget.copy(camLook);
       camera.lookAt(lookTarget);
 
       pivot.rotation.y = spinRef.current;
+      pivot.visible = phase !== 'outro';
+      deck.visible = phase !== 'outro';
+      floor.visible = phase !== 'outro';
+
       if (phase !== 'outro') {
         const layoutKey = `${phase}:${indexRef.current}:${urlsRef.current.join('|')}`;
         if (layoutKey !== appliedKey) void layout();
@@ -292,7 +353,7 @@ export const ShowcaseScene: React.FC<Props> = ({
       });
       renderer.dispose();
     };
-  }, [phaseRef, indexRef, spinRef, urlsRef, lookRef]);
+  }, [phaseRef, indexRef, spinRef, modelOpacityRef, urlsRef, lookRef, captureSizeRef]);
 
   return (
     <div ref={containerRef} className="absolute inset-0">

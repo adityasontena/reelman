@@ -44,6 +44,51 @@ export interface CompositeRecordOptions {
   onError?: (err: Error) => void;
 }
 
+interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+function relBox(el: Element, root: DOMRect): Box {
+  const r = el.getBoundingClientRect();
+  return {
+    x: r.left - root.left,
+    y: r.top - root.top,
+    w: r.width,
+    h: r.height,
+  };
+}
+
+function cornerRadius(el: Element): number {
+  const value = parseFloat(getComputedStyle(el).borderTopLeftRadius);
+  return Number.isFinite(value) ? value : 0;
+}
+
+function outputSize(aspectRatio: AspectRatio, previewW: number, previewH: number) {
+  const previewAspect = previewW / Math.max(previewH, 1);
+  const standards: Record<AspectRatio, [number, number]> = {
+    reel: [2160, 3840],
+    square: [2160, 2160],
+    landscape: [3840, 2160],
+  };
+  const [sw, sh] = standards[aspectRatio];
+  const standardAspect = sw / sh;
+  if (Math.abs(previewAspect - standardAspect) / standardAspect < 0.02) {
+    return { w: sw, h: sh };
+  }
+  if (previewAspect >= 1) {
+    return { w: 3840, h: Math.max(2, Math.round(3840 / previewAspect) & ~1) };
+  }
+  return { w: Math.max(2, Math.round(3840 * previewAspect) & ~1), h: 3840 };
+}
+
+function displayedText(el: HTMLElement): string {
+  const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
+  return getComputedStyle(el).textTransform === 'uppercase' ? text.toUpperCase() : text;
+}
+
 function drawRoundedRect(
   ctx: CanvasRenderingContext2D,
   x: number, y: number,
@@ -76,37 +121,16 @@ export async function startCompositeRecording(opts: CompositeRecordOptions): Pro
   } = opts;
 
   try {
-    // ── Ultra 4K Resolution Geometry ─────────────────────
-    // 16:9 Landscape  => 3840 × 2160 (True 4K UHD)
-    // 9:16 Reel       => 2160 × 3840 (True 4K Vertical)
-    // 1:1 Square      => 2160 × 2160 (True 4K Square)
-    const isVertical = aspectRatio === 'reel';
-    const isSquare   = aspectRatio === 'square';
+    if (document.fonts?.ready) await document.fonts.ready;
 
-    let targetW = 3840;
-    let targetH = 2160;
-    let W = 1280;
-    let H = 720;
-
-    if (isVertical) {
-      targetW = 2160;
-      targetH = 3840;
-      W = 720;
-      H = 1280;
-    } else if (isSquare) {
-      targetW = 2160;
-      targetH = 2160;
-      W = 1080;
-      H = 1080;
-    } else {
-      // Landscape 16:9 default
-      targetW = 3840;
-      targetH = 2160;
-      W = 1280;
-      H = 720;
+    const preview = reelEl.getBoundingClientRect();
+    if (preview.width < 2 || preview.height < 2) {
+      throw new Error('Preview is not ready to record');
     }
 
-    const scaleFactor = targetW / W;
+    // The file stays a standard 9:16, 1:1, or 16:9 frame. Drawing uses the
+    // live preview's measured boxes, so the picture matches the screen.
+    const { w: targetW, h: targetH } = outputSize(aspectRatio, preview.width, preview.height);
 
     const composite = document.createElement('canvas');
     composite.width  = targetW;
@@ -114,36 +138,93 @@ export async function startCompositeRecording(opts: CompositeRecordOptions): Pro
     const ctx = composite.getContext('2d', { alpha: false })!;
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
-    ctx.scale(scaleFactor, scaleFactor);
 
     const look = reelLook(bgTheme);
-    const bg = look.frame;
-    const cardBg = look.image;
-    const cardBrd = look.border;
-    const textMuted = look.muted;
-    const badgeBg = look.badgeBg;
-    const badgeBrd = look.border;
-    const badgeText = look.badgeText;
 
-    // ── Layout geometry (in base logical coordinates W × H) ───
-    const PAD      = 24;
-    const HEADER_H = isVertical ? 106 : 88;
-    const FOOTER_H = isVertical ? 44 : 38;
-    const GAP      = 16;
-    const RADIUS   = isVertical ? 20 : 18;
+    const part = (name: string) => reelEl.querySelector(`[data-reel="${name}"]`) as HTMLElement | null;
 
-    const colW = isVertical
-      ? W - PAD * 2
-      : (W - PAD * 2 - GAP) / 2;
+    const paintFitted = (
+      img: CanvasImageSource,
+      sw: number,
+      sh: number,
+      box: Box,
+      fit: 'contain' | 'cover',
+    ) => {
+      if (sw <= 0 || sh <= 0 || box.w <= 0 || box.h <= 0) return;
+      const scale = fit === 'cover'
+        ? Math.max(box.w / sw, box.h / sh)
+        : Math.min(box.w / sw, box.h / sh);
+      const dw = sw * scale;
+      const dh = sh * scale;
+      ctx.drawImage(img, box.x + (box.w - dw) / 2, box.y + (box.h - dh) / 2, dw, dh);
+    };
 
-    const colH = isVertical
-      ? (H - HEADER_H - FOOTER_H - GAP) / 2
-      : H - HEADER_H - FOOTER_H;
+    const fillCard = (box: Box, radius: number, style: string | CanvasGradient) => {
+      ctx.save();
+      ctx.shadowColor = isDark ? 'rgba(0,0,0,0.22)' : 'rgba(0,0,0,0.06)';
+      ctx.shadowBlur = 8;
+      ctx.shadowOffsetY = 2;
+      ctx.fillStyle = style;
+      drawRoundedRect(ctx, box.x, box.y, box.w, box.h, radius);
+      ctx.fill();
+      ctx.restore();
+    };
 
-    const leftX  = PAD;
-    const leftY  = HEADER_H;
-    const rightX = isVertical ? PAD : PAD + colW + GAP;
-    const rightY = isVertical ? HEADER_H + colH + GAP : HEADER_H;
+    const strokeCard = (el: HTMLElement, root: DOMRect) => {
+      const box = relBox(el, root);
+      const cs = getComputedStyle(el);
+      const width = parseFloat(cs.borderTopWidth) || 0;
+      if (width <= 0) return;
+      ctx.save();
+      ctx.strokeStyle = cs.borderTopColor;
+      ctx.lineWidth = width;
+      drawRoundedRect(
+        ctx,
+        box.x + width / 2,
+        box.y + width / 2,
+        Math.max(0, box.w - width),
+        Math.max(0, box.h - width),
+        Math.max(0, cornerRadius(el) - width / 2),
+      );
+      ctx.stroke();
+      ctx.restore();
+    };
+
+    const paintChip = (el: HTMLElement, root: DOMRect) => {
+      const box = relBox(el, root);
+      const cs = getComputedStyle(el);
+      ctx.save();
+      ctx.fillStyle = cs.backgroundColor;
+      drawRoundedRect(ctx, box.x, box.y, box.w, box.h, cornerRadius(el));
+      ctx.fill();
+      const border = parseFloat(cs.borderTopWidth) || 0;
+      if (border > 0) {
+        ctx.strokeStyle = cs.borderTopColor;
+        ctx.lineWidth = border;
+        ctx.stroke();
+      }
+      ctx.font = cs.font;
+      ctx.letterSpacing = cs.letterSpacing === 'normal' ? '0px' : cs.letterSpacing;
+      ctx.fillStyle = cs.color;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(displayedText(el), box.x + box.w / 2, box.y + box.h / 2 + 0.5);
+      ctx.restore();
+    };
+
+    const modelPaint = (box: Box): string | CanvasGradient => {
+      if (look.stageStops) {
+        const sky = ctx.createLinearGradient(box.x, box.y, box.x, box.y + box.h);
+        sky.addColorStop(0, look.stageStops[0]);
+        sky.addColorStop(0.42, look.stageStops[0]);
+        sky.addColorStop(0.72, look.stageStops[1]);
+        sky.addColorStop(1, look.stageStops[1]);
+        return sky;
+      }
+      const color = part('model-card') ? getComputedStyle(part('model-card')!).backgroundColor : '';
+      if (color && color !== 'transparent' && color !== 'rgba(0, 0, 0, 0)') return color;
+      return typeof look.stage === 'string' && !look.stage.includes('gradient') ? look.stage : look.frame;
+    };
 
     // ── Pre-load logo images (NO DUPLICATE TEXT!) ────────
     let markImg: HTMLImageElement | null = null;
@@ -164,193 +245,116 @@ export async function startCompositeRecording(opts: CompositeRecordOptions): Pro
       }),
     ]);
 
-    // ── Draw one composite frame ─────────────────────────
+    // ── Draw one composite frame from the live preview boxes ─
     function drawFrame() {
-      ctx.clearRect(0, 0, W, H);
+      const root = reelEl.getBoundingClientRect();
+      const scale = Math.min(targetW / root.width, targetH / root.height);
+      const ox = (targetW - root.width * scale) / 2;
+      const oy = (targetH - root.height * scale) / 2;
 
-      // 1. Reel Frame Background (100% Solid & Clean - Absolutely No Stray Boxes or Notches!)
-      ctx.fillStyle = bg;
-      ctx.fillRect(0, 0, W, H);
+      let behind = look.frame;
+      let parent = reelEl.parentElement;
+      while (parent) {
+        const color = getComputedStyle(parent).backgroundColor;
+        if (color && color !== 'transparent' && color !== 'rgba(0, 0, 0, 0)') {
+          behind = color;
+          break;
+        }
+        parent = parent.parentElement;
+      }
 
-      // 2. Header (Clean Mark + Wordmark + Subtitle Pill ONLY)
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.fillStyle = behind;
+      ctx.fillRect(0, 0, targetW, targetH);
+      ctx.setTransform(scale, 0, 0, scale, ox, oy);
       ctx.save();
-      const markSize = isVertical ? 36 : 30;
-      const wordmarkH = isVertical ? 22 : 18;
-      let wordmarkW = Math.round(wordmarkH * (937 / 274));
-      if (wordmarkImg && wordmarkImg.naturalWidth > 0) {
-        wordmarkW = wordmarkH * (wordmarkImg.naturalWidth / wordmarkImg.naturalHeight);
-      }
-
-      const totalLogoW = markSize + 10 + wordmarkW;
-      const startLogoX = look.logo === 'left' ? PAD : (W - totalLogoW) / 2;
-      const logoCenterY = isVertical ? 38 : 30;
-
-      if (markImg) {
-        ctx.save();
-        if (look.tone === 'light') ctx.filter = 'brightness(0) invert(1)';
-        ctx.drawImage(markImg, startLogoX, logoCenterY - markSize / 2, markSize, markSize);
-        ctx.restore();
-      }
-
-      // Draw Wordmark SVG (clean "Hydrilla")
-      if (wordmarkImg) {
-        ctx.drawImage(wordmarkImg, startLogoX + markSize + 10, logoCenterY - wordmarkH / 2, wordmarkW, wordmarkH);
-      }
-
-      // Subtitle Badge Pill
-      const subText = (subtitle || 'IMAGE-TO-3D GENERATION').toUpperCase();
-      ctx.font = `600 10px 'Plus Jakarta Sans', system-ui, sans-serif`;
-      const subTextWidth = ctx.measureText(subText).width;
-      const subBadgeW = subTextWidth + 24;
-      const subBadgeH = 22;
-      const subBadgeX = look.logo === 'left' ? W - PAD - subBadgeW : (W - subBadgeW) / 2;
-      const subBadgeY = isVertical ? 68 : 54;
-
-      ctx.fillStyle = look.badgeBg;
-      drawRoundedRect(ctx, subBadgeX, subBadgeY, subBadgeW, subBadgeH, 100);
-      ctx.fill();
-      ctx.strokeStyle = look.border;
-      ctx.lineWidth = 1;
-      ctx.stroke();
-
-      ctx.fillStyle = look.muted;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(subText, subBadgeX + subBadgeW / 2, subBadgeY + subBadgeH / 2 + 0.5);
-      ctx.restore();
-
-      // 3. Left Card (Input 2D Image)
-      ctx.save();
-      ctx.shadowColor = isDark ? 'rgba(0,0,0,0.5)' : 'rgba(0,0,0,0.06)';
-      ctx.shadowBlur = 12;
-      ctx.shadowOffsetY = 3;
-      ctx.fillStyle = cardBg;
-      drawRoundedRect(ctx, leftX, leftY, colW, colH, RADIUS);
-      ctx.fill();
-
-      // Reset shadow before border & image
-      ctx.shadowColor = 'transparent';
-      ctx.strokeStyle = cardBrd;
-      ctx.lineWidth = 1;
-      ctx.stroke();
-
-      // Draw input image inside left card with fallback to DOM img
-      const activeImage = (imageEl && imageEl.complete && imageEl.naturalWidth > 0)
-        ? imageEl
-        : (reelEl.querySelector('img[alt="Input"]') as HTMLImageElement | null);
-
-      if (activeImage && activeImage.complete && activeImage.naturalWidth > 0) {
-        ctx.save();
-        drawRoundedRect(ctx, leftX + 1, leftY + 1, colW - 2, colH - 2, RADIUS - 1);
-        ctx.clip();
-
-        const imgW = activeImage.naturalWidth;
-        const imgH = activeImage.naturalHeight;
-        const cardInnerW = colW - 2;
-        const cardInnerH = colH - 2;
-
-        const scale = imageFit === 'cover'
-          ? Math.max(cardInnerW / imgW, cardInnerH / imgH)
-          : Math.min(cardInnerW / imgW, cardInnerH / imgH);
-
-        const drawW = imgW * scale;
-        const drawH = imgH * scale;
-        const drawX = leftX + 1 + (cardInnerW - drawW) / 2;
-        const drawY = leftY + 1 + (cardInnerH - drawH) / 2;
-
-        ctx.drawImage(activeImage, drawX, drawY, drawW, drawH);
-        ctx.restore();
-      }
-
-      // Left badge: INPUT IMAGE (conditional)
-      if (showLabels) {
-        ctx.save();
-        const lText = (leftLabel || 'INPUT IMAGE').toUpperCase();
-        ctx.font = `700 9px 'Plus Jakarta Sans', system-ui, sans-serif`;
-        const lBadgeW = ctx.measureText(lText).width + 16;
-        const lBadgeH = 22;
-        const lBadgeX = leftX + 14;
-        const lBadgeY = leftY + 14;
-
-        ctx.fillStyle = badgeBg;
-        drawRoundedRect(ctx, lBadgeX, lBadgeY, lBadgeW, lBadgeH, 7);
-        ctx.fill();
-        ctx.strokeStyle = badgeBrd;
-        ctx.lineWidth = 1;
-        ctx.stroke();
-
-        ctx.fillStyle = badgeText;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(lText, lBadgeX + lBadgeW / 2, lBadgeY + lBadgeH / 2 + 0.5);
-        ctx.restore();
-      }
-      ctx.restore();
-
-      // 4. Right Card (3D Model Canvas + Floor Grid)
-      ctx.save();
-      ctx.shadowColor = isDark ? 'rgba(0,0,0,0.5)' : 'rgba(0,0,0,0.06)';
-      ctx.shadowBlur = 12;
-      ctx.shadowOffsetY = 3;
-      if (look.stageStops) {
-        const sky = ctx.createLinearGradient(rightX, rightY, rightX, rightY + colH);
-        sky.addColorStop(0, look.stageStops[0]);
-        sky.addColorStop(0.42, look.stageStops[0]);
-        sky.addColorStop(0.72, look.stageStops[1]);
-        sky.addColorStop(1, look.stageStops[1]);
-        ctx.fillStyle = sky;
-      } else {
-        ctx.fillStyle = look.stage;
-      }
-      drawRoundedRect(ctx, rightX, rightY, colW, colH, RADIUS);
-      ctx.fill();
-
-      // Reset shadow
-      ctx.shadowColor = 'transparent';
-      ctx.strokeStyle = cardBrd;
-      ctx.lineWidth = 1;
-      ctx.stroke();
-
-      // Draw the WebGL Three.js canvas (including 3D floor grid & shadows)
-      ctx.save();
-      drawRoundedRect(ctx, rightX + 1, rightY + 1, colW - 2, colH - 2, RADIUS - 1);
+      drawRoundedRect(ctx, 0, 0, root.width, root.height, cornerRadius(reelEl));
       ctx.clip();
-      ctx.drawImage(threeCanvas, rightX + 1, rightY + 1, colW - 2, colH - 2);
-      ctx.restore();
+      ctx.fillStyle = look.frame;
+      ctx.fillRect(0, 0, root.width, root.height);
 
-      // Right badge: GENERATED 3D MODEL (conditional)
-      if (showLabels) {
+      const markEl = part('mark') as HTMLImageElement | null;
+      const wordEl = part('wordmark') as HTMLImageElement | null;
+      const paintLogo = (el: HTMLImageElement | null, fallback: HTMLImageElement | null) => {
+        const bitmap = el && el.complete && el.naturalWidth > 0 ? el : fallback;
+        if (!bitmap || !el) return;
+        const cs = getComputedStyle(el);
         ctx.save();
-        const rText = (rightLabel || 'GENERATED 3D MODEL').toUpperCase();
-        ctx.font = `700 9px 'Plus Jakarta Sans', system-ui, sans-serif`;
-        const rBadgeW = ctx.measureText(rText).width + 16;
-        const rBadgeH = 22;
-        const rBadgeX = rightX + colW - rBadgeW - 14;
-        const rBadgeY = rightY + 14;
+        ctx.filter = cs.filter && cs.filter !== 'none' ? cs.filter : 'none';
+        paintFitted(bitmap, bitmap.naturalWidth, bitmap.naturalHeight, relBox(el, root), 'contain');
+        ctx.restore();
+      };
+      paintLogo(markEl, markImg);
+      paintLogo(wordEl, wordmarkImg);
 
-        ctx.fillStyle = badgeBg;
-        drawRoundedRect(ctx, rBadgeX, rBadgeY, rBadgeW, rBadgeH, 7);
-        ctx.fill();
-        ctx.strokeStyle = badgeBrd;
-        ctx.lineWidth = 1;
-        ctx.stroke();
+      const subtitleEl = part('subtitle');
+      if (subtitleEl) paintChip(subtitleEl, root);
 
-        ctx.fillStyle = badgeText;
-        ctx.textAlign = 'center';
+      const imageCard = part('image-card');
+      if (imageCard) {
+        const box = relBox(imageCard, root);
+        const radius = cornerRadius(imageCard);
+        const cardColor = getComputedStyle(imageCard).backgroundColor;
+        fillCard(box, radius, cardColor && cardColor !== 'rgba(0, 0, 0, 0)' ? cardColor : look.image);
+        const live = part('input') as HTMLImageElement | null;
+        const bitmap = live && live.complete && live.naturalWidth > 0
+          ? live
+          : (imageEl && imageEl.complete && imageEl.naturalWidth > 0 ? imageEl : null);
+        if (bitmap) {
+          const fit: 'contain' | 'cover' = live
+            ? (getComputedStyle(live).objectFit === 'cover' ? 'cover' : 'contain')
+            : imageFit;
+          ctx.save();
+          drawRoundedRect(ctx, box.x, box.y, box.w, box.h, radius);
+          ctx.clip();
+          paintFitted(
+            bitmap,
+            bitmap.naturalWidth,
+            bitmap.naturalHeight,
+            live ? relBox(live, root) : box,
+            fit,
+          );
+          ctx.restore();
+        }
+        strokeCard(imageCard, root);
+      }
+
+      const imageLabel = part('image-label');
+      if (showLabels && imageLabel) paintChip(imageLabel, root);
+
+      const modelCard = part('model-card');
+      if (modelCard) {
+        const box = relBox(modelCard, root);
+        const radius = cornerRadius(modelCard);
+        fillCard(box, radius, modelPaint(box));
+        const canvasEl = (modelCard.querySelector('canvas') as HTMLCanvasElement | null) ?? threeCanvas;
+        if (canvasEl && canvasEl.width > 0 && canvasEl.height > 0) {
+          ctx.save();
+          drawRoundedRect(ctx, box.x, box.y, box.w, box.h, radius);
+          ctx.clip();
+          const dest = relBox(canvasEl, root);
+          ctx.drawImage(canvasEl, dest.x, dest.y, dest.w, dest.h);
+          ctx.restore();
+        }
+        strokeCard(modelCard, root);
+      }
+
+      const modelLabel = part('model-label');
+      if (showLabels && modelLabel) paintChip(modelLabel, root);
+
+      const footer = part('footer');
+      if (footer) {
+        const box = relBox(footer, root);
+        const cs = getComputedStyle(footer);
+        ctx.save();
+        ctx.font = cs.font;
+        ctx.letterSpacing = cs.letterSpacing === 'normal' ? '0px' : cs.letterSpacing;
+        ctx.fillStyle = cs.color;
+        ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
-        ctx.fillText(rText, rBadgeX + rBadgeW / 2, rBadgeY + rBadgeH / 2 + 0.5);
+        ctx.fillText(displayedText(footer), box.x, box.y + box.h / 2);
         ctx.restore();
       }
-      ctx.restore();
-
-      // Footer
-      ctx.save();
-      const footerY = H - 20;
-      ctx.font = `600 10px 'Plus Jakarta Sans', system-ui, sans-serif`;
-      ctx.fillStyle = textMuted;
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('hydrilla.ai', PAD, footerY);
       ctx.restore();
     }
 

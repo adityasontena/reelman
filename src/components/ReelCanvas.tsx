@@ -24,15 +24,16 @@ export const ReelCanvas = forwardRef<HTMLDivElement, ReelCanvasProps>(
     const isSquare   = settings.aspectRatio === 'square';
 
     const sizeStyle: React.CSSProperties = isVertical
-      ? { width: 'auto', height: '100%', aspectRatio: '9/16', maxHeight: '92vh', maxWidth: '52vh' }
+      ? { width: 'min(100cqw, calc(100cqh * 9 / 16))', height: 'auto', aspectRatio: '9 / 16', maxHeight: '100%', maxWidth: '100%' }
       : isSquare
-      ? { width: 'auto', height: '100%', aspectRatio: '1/1', maxHeight: '88vh', maxWidth: '88vh' }
-      : { width: '100%', maxWidth: 1120, height: 'auto', aspectRatio: '16/9', maxHeight: '88vh' };
+      ? { width: 'min(100cqw, 100cqh)', height: 'auto', aspectRatio: '1 / 1', maxHeight: '100%', maxWidth: '100%' }
+      : { width: 'min(100cqw, calc(100cqh * 16 / 9))', height: 'auto', aspectRatio: '16 / 9', maxHeight: '100%', maxWidth: '100%' };
 
     return (
       <div
         ref={ref}
         id="reel-frame"
+        data-reel="frame"
         className="relative flex flex-col overflow-hidden rounded-3xl"
         style={{
           ...sizeStyle,
@@ -40,7 +41,7 @@ export const ReelCanvas = forwardRef<HTMLDivElement, ReelCanvasProps>(
           boxShadow: isDark
             ? '0 0 0 1px rgba(255,255,255,0.08), 0 24px 64px rgba(0,0,0,0.85)'
             : '0 0 0 1px rgba(0,0,0,0.08), 0 20px 48px rgba(0,0,0,0.08)',
-          padding: '20px 20px 14px 20px',
+          padding: '12px 12px 8px 12px',
         }}
       >
         {/* ── HEADER (Pure & Plain: Only Logo + Subtitle) ── */}
@@ -51,17 +52,20 @@ export const ReelCanvas = forwardRef<HTMLDivElement, ReelCanvasProps>(
             <img
               src="/logo/hyd01-mark.png"
               alt=""
+              data-reel="mark"
               className="h-7 w-7 object-contain flex-shrink-0"
               style={{ filter: lightLogo ? 'brightness(0) invert(1)' : 'none' }}
             />
             <img
               src={lightLogo ? '/logo/hydsvg.svg' : '/logo/hydsvgblack.svg'}
               alt="Hydrilla"
+              data-reel="wordmark"
               className="h-5 w-auto object-contain"
               style={{ maxWidth: 110 }}
             />
           </div>
           <div
+            data-reel="subtitle"
             className="inline-flex items-center px-3 py-1 rounded-full text-[10px] font-semibold tracking-wider uppercase select-none"
             style={{
               background: look.badgeBg,
@@ -76,10 +80,11 @@ export const ReelCanvas = forwardRef<HTMLDivElement, ReelCanvasProps>(
         {/* ── TWO COLUMNS ─────────────────────────────────── */}
         <div
           className="relative z-10 flex flex-1 min-h-0"
-          style={{ gap: 12, flexDirection: isVertical ? 'column' : 'row' }}
+          style={{ gap: 8, flexDirection: isVertical ? 'column' : 'row' }}
         >
           {/* LEFT — Input Image */}
           <div
+            data-reel="image-card"
             className="flex-1 relative overflow-hidden rounded-2xl min-h-0 min-w-0"
             style={{
               background: look.image,
@@ -90,6 +95,7 @@ export const ReelCanvas = forwardRef<HTMLDivElement, ReelCanvasProps>(
             {/* Input badge */}
             {settings.showLabels && (
               <div
+                data-reel="image-label"
                 className="absolute top-3 left-3 z-10 flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[9px] font-bold tracking-wider uppercase"
                 style={{
                   background: look.badgeBg,
@@ -98,7 +104,7 @@ export const ReelCanvas = forwardRef<HTMLDivElement, ReelCanvasProps>(
                   color: look.badgeText,
                 }}
               >
-                {settings.leftLabel || 'Input Image'}
+                {settings.leftLabel || 'Image'}
               </div>
             )}
 
@@ -107,6 +113,7 @@ export const ReelCanvas = forwardRef<HTMLDivElement, ReelCanvasProps>(
               <img
                 src={imageUrl}
                 alt="Input"
+                data-reel="input"
                 className="w-full h-full"
                 style={{
                   objectFit: settings.imageFit,
@@ -129,6 +136,7 @@ export const ReelCanvas = forwardRef<HTMLDivElement, ReelCanvasProps>(
 
           {/* RIGHT — 3D Model */}
           <div
+            data-reel="model-card"
             className="flex-1 relative overflow-hidden rounded-2xl min-h-0 min-w-0"
             style={{
               background: look.stage,
@@ -139,6 +147,7 @@ export const ReelCanvas = forwardRef<HTMLDivElement, ReelCanvasProps>(
             {/* 3D badge */}
             {settings.showLabels && (
               <div
+                data-reel="model-label"
                 className="absolute top-3 right-3 z-10 flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[9px] font-bold tracking-wider uppercase"
                 style={{
                   background: look.badgeBg,
@@ -147,7 +156,7 @@ export const ReelCanvas = forwardRef<HTMLDivElement, ReelCanvasProps>(
                   color: look.badgeText,
                 }}
               >
-                {settings.rightLabel || 'Generated 3D Model'}
+                {settings.rightLabel || '3D'}
               </div>
             )}
 
@@ -174,6 +183,7 @@ export const ReelCanvas = forwardRef<HTMLDivElement, ReelCanvasProps>(
         {/* ── FOOTER ─────────────────────────────────────── */}
         <div className="relative z-10 flex-shrink-0 flex items-center pt-2.5">
           <span
+            data-reel="footer"
             className="text-[10px] font-semibold tracking-wider uppercase"
             style={{ color: look.muted }}
           >

@@ -39,6 +39,7 @@ const EMPTY_FRAME: TimelineFrame = frameAt(0, {
   groupDuration: SHOWCASE_DEFAULTS.groupDuration,
   outroDuration: SHOWCASE_DEFAULTS.outroDuration,
   slotCount: SLOT_COUNT,
+  rotationSpeed: SHOWCASE_DEFAULTS.rotationSpeed,
 });
 
 export const ShowcaseStudio: React.FC<Props> = ({ isDark, isCleanMode, onExitCleanMode, showToast }) => {
@@ -49,6 +50,7 @@ export const ShowcaseStudio: React.FC<Props> = ({ isDark, isCleanMode, onExitCle
   const [soloDuration, setSoloDuration] = useState(SHOWCASE_DEFAULTS.soloDuration);
   const [groupDuration, setGroupDuration] = useState(SHOWCASE_DEFAULTS.groupDuration);
   const [outroDuration, setOutroDuration] = useState(SHOWCASE_DEFAULTS.outroDuration);
+  const [rotationSpeed, setRotationSpeed] = useState(SHOWCASE_DEFAULTS.rotationSpeed);
   const [cardLabel, setCardLabel] = useState(SHOWCASE_DEFAULTS.cardLabel);
   const [outroTitle, setOutroTitle] = useState(SHOWCASE_DEFAULTS.outroTitle);
   const [outroSubtitle, setOutroSubtitle] = useState(SHOWCASE_DEFAULTS.outroSubtitle);
@@ -72,6 +74,7 @@ export const ShowcaseStudio: React.FC<Props> = ({ isDark, isCleanMode, onExitCle
   const cardWrapRef = useRef<HTMLDivElement>(null);
   const outroWrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const captureSizeRef = useRef<{ w: number; h: number } | null>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
   const mixRef = useRef<{ ctx: AudioContext; dest: MediaStreamAudioDestinationNode } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -83,6 +86,7 @@ export const ShowcaseStudio: React.FC<Props> = ({ isDark, isCleanMode, onExitCle
   const phaseRef = useRef<PhaseKind>('solo');
   const indexRef = useRef(0);
   const spinRef = useRef(0);
+  const modelOpacityRef = useRef(1);
   const urlsRef = useRef<(string | null)[]>(slots.map((s) => s.modelUrl));
   const slotsRef = useRef(slots);
   slotsRef.current = slots;
@@ -103,6 +107,7 @@ export const ShowcaseStudio: React.FC<Props> = ({ isDark, isCleanMode, onExitCle
     solo: soloDuration,
     group: groupDuration,
     outro: outroDuration,
+    spin: rotationSpeed,
   });
 
   const duration = useMemo(
@@ -114,8 +119,9 @@ export const ShowcaseStudio: React.FC<Props> = ({ isDark, isCleanMode, onExitCle
     playRef.current.solo = soloDuration;
     playRef.current.group = groupDuration;
     playRef.current.outro = outroDuration;
+    playRef.current.spin = rotationSpeed;
     if (playRef.current.t > duration) playRef.current.t = duration;
-  }, [soloDuration, groupDuration, outroDuration, duration]);
+  }, [soloDuration, groupDuration, outroDuration, rotationSpeed, duration]);
 
   useEffect(() => {
     urlsRef.current = slots.map((s) => s.modelUrl);
@@ -164,6 +170,7 @@ export const ShowcaseStudio: React.FC<Props> = ({ isDark, isCleanMode, onExitCle
     groupDuration: playRef.current.group,
     outroDuration: playRef.current.outro,
     slotCount: SLOT_COUNT,
+    rotationSpeed: playRef.current.spin,
   }), []);
 
   useEffect(() => {
@@ -195,11 +202,16 @@ export const ShowcaseStudio: React.FC<Props> = ({ isDark, isCleanMode, onExitCle
         groupDuration: clock.group,
         outroDuration: clock.outro,
         slotCount: SLOT_COUNT,
+        rotationSpeed: clock.spin,
       });
       frameRef.current = frame;
       phaseRef.current = frame.phase;
       indexRef.current = Math.max(0, frame.index);
       spinRef.current = frame.spin;
+      const resting = !clock.playing && clock.t < 0.05;
+      modelOpacityRef.current = frame.phase === 'outro'
+        ? 0
+        : (resting && frame.phase === 'solo' ? 1 : frame.modelOpacity);
       const stageNow = stageLook(
         frame.phase === 'solo'
           ? (slotsRef.current[indexRef.current]?.stageId ?? copyRef.current.stageId)
@@ -212,7 +224,6 @@ export const ShowcaseStudio: React.FC<Props> = ({ isDark, isCleanMode, onExitCle
         if (veil) veil.style.background = stageNow.vignette;
       }
 
-      const resting = !clock.playing && clock.t < 0.05;
       if (cardWrapRef.current) {
         const opacity = frame.phase === 'solo' ? (resting ? 1 : frame.cardOpacity) : 0;
         cardWrapRef.current.style.opacity = String(opacity);
@@ -452,6 +463,8 @@ export const ShowcaseStudio: React.FC<Props> = ({ isDark, isCleanMode, onExitCle
     setSoloDuration(SHOWCASE_DEFAULTS.soloDuration);
     setGroupDuration(SHOWCASE_DEFAULTS.groupDuration);
     setOutroDuration(SHOWCASE_DEFAULTS.outroDuration);
+    setRotationSpeed(SHOWCASE_DEFAULTS.rotationSpeed);
+    playRef.current.spin = SHOWCASE_DEFAULTS.rotationSpeed;
     setCardLabel(SHOWCASE_DEFAULTS.cardLabel);
     setOutroTitle(SHOWCASE_DEFAULTS.outroTitle);
     setOutroSubtitle(SHOWCASE_DEFAULTS.outroSubtitle);
@@ -483,6 +496,8 @@ export const ShowcaseStudio: React.FC<Props> = ({ isDark, isCleanMode, onExitCle
     setRecLeft(Math.ceil(duration));
     playRef.current.playing = false;
     setPlaying(false);
+    captureSizeRef.current = { w: 2160, h: 3840 };
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
     try {
       await recordShowcase({
         threeCanvas: canvasRef.current,
@@ -517,6 +532,7 @@ export const ShowcaseStudio: React.FC<Props> = ({ isDark, isCleanMode, onExitCle
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Recording failed');
     } finally {
+      captureSizeRef.current = null;
       playRef.current.playing = false;
       audioRef.current?.pause();
       setPlaying(false);
@@ -537,19 +553,19 @@ export const ShowcaseStudio: React.FC<Props> = ({ isDark, isCleanMode, onExitCle
         type="button"
         onClick={togglePlay}
         disabled={recording}
-        className="flex h-9 w-9 items-center justify-center rounded-full bg-neutral-900 text-white disabled:opacity-50 dark:bg-white dark:text-neutral-900"
+        className="flex h-11 w-11 items-center justify-center rounded-full bg-neutral-900 text-white disabled:opacity-50 dark:bg-white dark:text-neutral-900"
         title={playing ? 'Pause' : 'Play'}
       >
         {playing
-          ? <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" /><rect x="14" y="4" width="4" height="16" /></svg>
-          : <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20" /></svg>
+          ? <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" /><rect x="14" y="4" width="4" height="16" /></svg>
+          : <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20" /></svg>
         }
       </button>
       <button
         type="button"
         onClick={restart}
         disabled={recording}
-        className="text-[11px] font-medium text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200 disabled:opacity-40"
+        className="h-11 rounded-xl px-3 text-[14px] font-medium text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900 disabled:opacity-40 dark:text-neutral-300 dark:hover:bg-neutral-900 dark:hover:text-neutral-100"
       >
         Restart
       </button>
@@ -561,18 +577,34 @@ export const ShowcaseStudio: React.FC<Props> = ({ isDark, isCleanMode, onExitCle
         value={Math.min(playhead, duration)}
         onChange={(e) => seek(parseFloat(e.target.value))}
         disabled={recording}
-        className="flex-1"
+        className="studio-range w-[280px]"
         aria-label="Reel position"
       />
-      <span className="w-16 text-right font-mono text-[10px] text-neutral-500 tabular-nums">
+      <span className="shrink-0 whitespace-nowrap font-mono text-[13px] tabular-nums text-neutral-500">
         {formatClock(playhead)} / {formatClock(duration)}
       </span>
     </div>
   );
 
+  const exportButton = (compact = false) => (
+    <button
+      type="button"
+      onClick={handleRecord}
+      disabled={recording || !ready}
+      className={`flex h-11 shrink-0 items-center gap-2 rounded-xl font-semibold disabled:opacity-50 ${compact ? 'px-3 text-[13px]' : 'px-5 text-[14px]'}`}
+      style={{
+        background: recording ? '#e11d48' : (isDark ? '#fafafa' : '#18181b'),
+        color: recording ? '#ffffff' : (isDark ? '#18181b' : '#ffffff'),
+      }}
+    >
+      <span className={`h-2.5 w-2.5 rounded-full ${recording ? 'animate-ping bg-white' : 'bg-rose-500'}`} />
+      {recording ? `Exporting ${recLeft ?? ''}s` : 'Export'}
+    </button>
+  );
+
   return (
     <div
-      className="relative flex min-h-0 flex-1 flex-col md:flex-row"
+      className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
       onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
       onDragLeave={(e) => { e.preventDefault(); setDragOver(false); }}
       onDrop={(e) => {
@@ -595,6 +627,7 @@ export const ShowcaseStudio: React.FC<Props> = ({ isDark, isCleanMode, onExitCle
         </div>
       )}
 
+      <div className="flex min-h-0 flex-1">
       {!isCleanMode && (
         <AssetDock
           slots={slots}
@@ -603,6 +636,7 @@ export const ShowcaseStudio: React.FC<Props> = ({ isDark, isCleanMode, onExitCle
           soloDuration={soloDuration}
           groupDuration={groupDuration}
           outroDuration={outroDuration}
+          rotationSpeed={rotationSpeed}
           cardLabel={cardLabel}
           outroTitle={outroTitle}
           outroSubtitle={outroSubtitle}
@@ -621,6 +655,7 @@ export const ShowcaseStudio: React.FC<Props> = ({ isDark, isCleanMode, onExitCle
           onSolo={setSoloDuration}
           onGroup={setGroupDuration}
           onOutro={setOutroDuration}
+          onRotationSpeed={setRotationSpeed}
           stageId={stageId}
           outroId={outroId}
           motionId={motionId}
@@ -637,6 +672,7 @@ export const ShowcaseStudio: React.FC<Props> = ({ isDark, isCleanMode, onExitCle
             setSlots((prev) => prev.map((slot, i) => (i === index ? { ...slot, stageId: id } : slot)));
             seek(index * soloDuration + 0.2);
           }}
+          onFocusSlot={(index) => seek(index * soloDuration + 0.35)}
           activeIndex={phase === 'solo' ? soloIndex : -1}
           onOutroStyle={setOutroId}
           onMotion={setMotionId}
@@ -645,18 +681,20 @@ export const ShowcaseStudio: React.FC<Props> = ({ isDark, isCleanMode, onExitCle
         />
       )}
 
-      <div className={`flex min-h-0 min-w-0 flex-1 flex-col ${isCleanMode ? 'p-3 pb-20' : ''}`}>
-        <div className="relative min-h-0 flex-1">
-          <div className="absolute inset-0 flex items-center justify-center px-4 py-3">
-            <ShowcaseStage
+      <div className={`relative min-h-0 min-w-0 flex-1 ${isCleanMode ? 'pb-24' : ''}`}>
+        <div className="absolute inset-0 flex items-center justify-center p-6" style={{ containerType: 'size' }}>
+          <div style={{ width: 'min(100cqw, calc(100cqh * 9 / 16))', height: 'min(100cqh, calc(100cqw * 16 / 9))' }}>
+          <ShowcaseStage
             stageRef={stageRef}
             cardWrapRef={cardWrapRef}
             outroWrapRef={outroWrapRef}
             phaseRef={phaseRef}
             indexRef={indexRef}
             spinRef={spinRef}
+            modelOpacityRef={modelOpacityRef}
             urlsRef={urlsRef}
             lookRef={lookRef}
+            captureSizeRef={captureSizeRef}
             stageLook={activeStage}
             outroLook={activeOutro}
             imageLook={activeImage}
@@ -670,54 +708,31 @@ export const ShowcaseStudio: React.FC<Props> = ({ isDark, isCleanMode, onExitCle
           />
           </div>
         </div>
-
-        {!isCleanMode && (
-          <div className="flex items-center gap-4 border-t border-neutral-200 px-4 py-3 dark:border-neutral-800">
-            <div className="w-[88px] shrink-0">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400">Now</p>
-              <p className="text-[12px] font-medium text-neutral-800 dark:text-neutral-100">{ready ? phaseLabel : 'Loading'}</p>
-            </div>
-            <div className="min-w-0 flex-1">{transport}</div>
-            <button
-              type="button"
-              onClick={handleRecord}
-              disabled={recording || !ready}
-              className="flex items-center gap-2 rounded-xl px-4 py-2 text-[12px] font-semibold disabled:opacity-50"
-              style={{
-                background: recording ? '#e11d48' : (isDark ? '#fafafa' : '#18181b'),
-                color: recording ? '#ffffff' : (isDark ? '#18181b' : '#ffffff'),
-              }}
-            >
-              <span className={`h-2 w-2 rounded-full ${recording ? 'animate-ping bg-white' : 'bg-rose-500'}`} />
-              {recording ? `Recording ${recLeft ?? ''}s` : 'Record reel'}
-            </button>
-          </div>
-        )}
+      </div>
       </div>
 
+      {!isCleanMode && (
+        <footer className="flex h-16 shrink-0 items-center justify-start gap-4 overflow-x-auto border-t border-neutral-200 bg-white px-4 dark:border-neutral-800 dark:bg-[#0c0d12]">
+          <div className="w-28 shrink-0">
+            <p className="text-[12px] font-medium text-neutral-400">Now</p>
+            <p className="truncate text-[14px] font-medium text-neutral-800 dark:text-neutral-100">{ready ? phaseLabel : 'Loading'}</p>
+          </div>
+          {transport}
+          {exportButton()}
+        </footer>
+      )}
+
       {isCleanMode && (
-        <div className="fixed bottom-5 right-6 z-50 flex items-center gap-2 rounded-2xl border border-neutral-200 bg-white/90 p-1.5 shadow-2xl backdrop-blur-xl dark:border-neutral-800 dark:bg-[#12141a]/90">
+        <div className="fixed bottom-5 left-5 z-50 flex items-center gap-3 rounded-2xl border border-neutral-200 bg-white/95 p-1.5 shadow-2xl backdrop-blur-xl dark:border-neutral-800 dark:bg-[#12141a]/95">
           <button
             type="button"
             onClick={onExitCleanMode}
-            className="rounded-xl border border-neutral-200 px-3 py-2 text-xs font-medium text-neutral-700 dark:border-neutral-700 dark:text-neutral-200"
+            className="h-11 rounded-xl border border-neutral-200 px-4 text-[14px] font-medium text-neutral-700 dark:border-neutral-700 dark:text-neutral-200"
           >
             Exit
           </button>
-          <div className="w-[280px]">{transport}</div>
-          <button
-            type="button"
-            onClick={handleRecord}
-            disabled={recording || !ready}
-            className="flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold disabled:opacity-50"
-            style={{
-              background: recording ? '#e11d48' : (isDark ? '#fafafa' : '#18181b'),
-              color: recording ? '#ffffff' : (isDark ? '#18181b' : '#ffffff'),
-            }}
-          >
-            <span className="h-2 w-2 rounded-full bg-rose-500" />
-            {recording ? `${recLeft ?? ''}s` : 'Record'}
-          </button>
+          {transport}
+          {exportButton(true)}
         </div>
       )}
     </div>

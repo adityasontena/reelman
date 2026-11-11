@@ -3,7 +3,7 @@ import type { ImageLook, OutroLook, StageLook } from './looks';
 import { STAGE } from './manifest';
 import { OutroPlate } from './OutroPlate';
 import { ReferenceCard } from './ReferenceCard';
-import { ShowcaseScene } from './ShowcaseScene';
+import { ShowcaseScene, type CaptureSize } from './ShowcaseScene';
 import type { PhaseKind } from './timeline';
 
 interface Props {
@@ -13,8 +13,10 @@ interface Props {
   phaseRef: React.MutableRefObject<PhaseKind>;
   indexRef: React.MutableRefObject<number>;
   spinRef: React.MutableRefObject<number>;
+  modelOpacityRef: React.MutableRefObject<number>;
   urlsRef: React.MutableRefObject<(string | null)[]>;
   lookRef: React.MutableRefObject<StageLook>;
+  captureSizeRef: React.MutableRefObject<CaptureSize | null>;
   stageLook: StageLook;
   outroLook: OutroLook;
   imageLook: ImageLook;
@@ -29,7 +31,7 @@ interface Props {
 
 export const ShowcaseStage: React.FC<Props> = ({
   stageRef, cardWrapRef, outroWrapRef,
-  phaseRef, indexRef, spinRef, urlsRef, lookRef,
+  phaseRef, indexRef, spinRef, modelOpacityRef, urlsRef, lookRef, captureSizeRef,
   stageLook, outroLook, imageLook,
   imageUrl, cardLabel, outroTitle, outroSubtitle, outroImageUrl,
   onCanvasReady, onReady,
@@ -54,8 +56,10 @@ export const ShowcaseStage: React.FC<Props> = ({
         phaseRef={phaseRef}
         indexRef={indexRef}
         spinRef={spinRef}
+        modelOpacityRef={modelOpacityRef}
         urlsRef={urlsRef}
         lookRef={lookRef}
+        captureSizeRef={captureSizeRef}
         onCanvasReady={onCanvasReady}
         onReady={onReady}
       />
