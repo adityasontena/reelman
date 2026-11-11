@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { STAGE_LOOKS, type StageLook } from './looks';
 import type { PhaseKind } from './timeline';
 
 interface Props {
@@ -8,6 +9,7 @@ interface Props {
   indexRef: React.MutableRefObject<number>;
   spinRef: React.MutableRefObject<number>;
   urlsRef: React.MutableRefObject<(string | null)[]>;
+  lookRef: React.MutableRefObject<StageLook>;
   onCanvasReady?: (canvas: HTMLCanvasElement | null) => void;
   onReady?: (ready: boolean) => void;
 }
@@ -23,16 +25,13 @@ function loadGltf(url: string): Promise<THREE.Group> {
   });
 }
 
-function makeFloorTexture(): THREE.CanvasTexture {
+function makeFloorTexture(stops: StageLook['floor']): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 512;
   const ctx = canvas.getContext('2d')!;
   const glow = ctx.createRadialGradient(256, 256, 20, 256, 256, 256);
-  glow.addColorStop(0, 'rgba(118, 118, 124, 0.95)');
-  glow.addColorStop(0.42, 'rgba(54, 54, 58, 0.85)');
-  glow.addColorStop(0.72, 'rgba(18, 18, 20, 0.35)');
-  glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  stops.forEach((stop, i) => glow.addColorStop([0, 0.42, 0.72, 1][i], stop));
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, 512, 512);
   const tex = new THREE.CanvasTexture(canvas);
@@ -69,7 +68,7 @@ function placeModel(source: THREE.Object3D, height: number, x: number, z: number
 }
 
 export const ShowcaseScene: React.FC<Props> = ({
-  phaseRef, indexRef, spinRef, urlsRef, onCanvasReady, onReady,
+  phaseRef, indexRef, spinRef, urlsRef, lookRef, onCanvasReady, onReady,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -103,6 +102,7 @@ export const ShowcaseScene: React.FC<Props> = ({
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.setClearColor(0x000000, 0);
     onCanvasReadyRef.current?.(canvas);
 
     const ambient = new THREE.AmbientLight(0xffffff, 0.72);
@@ -126,11 +126,9 @@ export const ShowcaseScene: React.FC<Props> = ({
     rim.position.set(-1.2, 3.4, -4.2);
     scene.add(rim);
 
-    const floorTex = makeFloorTexture();
-    const floor = new THREE.Mesh(
-      new THREE.CircleGeometry(4.2, 80),
-      new THREE.MeshBasicMaterial({ map: floorTex, transparent: true, depthWrite: false }),
-    );
+    let floorTex = makeFloorTexture((lookRef.current ?? STAGE_LOOKS[0]).floor);
+    const floorMat = new THREE.MeshBasicMaterial({ map: floorTex, transparent: true, depthWrite: false });
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(4.2, 80), floorMat);
     floor.rotation.x = -Math.PI / 2;
     floor.position.y = -0.01;
     scene.add(floor);
@@ -196,6 +194,7 @@ export const ShowcaseScene: React.FC<Props> = ({
 
       while (pivot.children.length) pivot.remove(pivot.children[0]);
 
+      const outdoor = lookRef.current?.kind === 'outdoor';
       if (phase === 'group') {
         const radius = 0.78;
         urls.forEach((url, i) => {
@@ -205,12 +204,12 @@ export const ShowcaseScene: React.FC<Props> = ({
           const angle = (i / Math.max(urls.length, 1)) * Math.PI * 2 - Math.PI / 2;
           pivot.add(placeModel(source, 0.92, Math.cos(angle) * radius, Math.sin(angle) * radius));
         });
-        deck.scale.setScalar(1.7);
+        deck.scale.setScalar(outdoor ? 2.05 : 1.7);
       } else {
         const url = urls[index] ?? null;
         const source = url ? cache.get(url) : undefined;
         if (source) pivot.add(placeModel(source, 1.38, 0, 0));
-        deck.scale.setScalar(1);
+        deck.scale.setScalar(outdoor ? 1.35 : 1);
       }
 
       pivot.rotation.y = spinRef.current;
@@ -228,12 +227,32 @@ export const ShowcaseScene: React.FC<Props> = ({
     });
     ro.observe(container);
 
+    let painted = '';
+    const applyLook = () => {
+      const look = lookRef.current ?? STAGE_LOOKS[0];
+      if (look.id === painted) return;
+      painted = look.id;
+      const next = makeFloorTexture(look.floor);
+      floorMat.map = next;
+      floorMat.needsUpdate = true;
+      floorTex.dispose();
+      floorTex = next;
+      deckMat.color.set(look.deck);
+      floor.scale.setScalar(look.kind === 'outdoor' ? 2.8 : 1);
+      ambient.intensity = look.ambient;
+      key.intensity = look.key;
+      key.color.set(look.keyColor);
+      rim.color.set(look.rim);
+    };
+    applyLook();
+
     let raf = 0;
     const animate = () => {
+      applyLook();
       const phase = phaseRef.current;
       const grouped = phase === 'group';
-      goalPos.set(grouped ? 0.2 : 0, grouped ? 1.85 : 0.78, grouped ? 5.15 : 3.9);
-      goalLook.set(0, grouped ? 0.38 : 0.64, 0);
+      goalPos.set(grouped ? 0.2 : -0.48, grouped ? 1.85 : 0.78, grouped ? 5.15 : 3.9);
+      goalLook.set(grouped ? 0 : -0.12, grouped ? 0.38 : 0.62, 0);
       goalPos.z -= (spinRef.current / (Math.PI * 2)) * (grouped ? 0.22 : 0.18);
 
       camPos.lerp(goalPos, 0.08);
@@ -258,7 +277,7 @@ export const ShowcaseScene: React.FC<Props> = ({
       ro.disconnect();
       onCanvasReadyRef.current?.(null);
       floor.geometry.dispose();
-      (floor.material as THREE.Material).dispose();
+      floorMat.dispose();
       floorTex.dispose();
       deck.geometry.dispose();
       deckMat.dispose();
@@ -273,7 +292,7 @@ export const ShowcaseScene: React.FC<Props> = ({
       });
       renderer.dispose();
     };
-  }, [phaseRef, indexRef, spinRef, urlsRef]);
+  }, [phaseRef, indexRef, spinRef, urlsRef, lookRef]);
 
   return (
     <div ref={containerRef} className="absolute inset-0">

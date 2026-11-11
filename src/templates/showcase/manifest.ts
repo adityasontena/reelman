@@ -25,16 +25,16 @@ export const SHOWCASE_DEFAULTS = {
 
 /** Ratios shared by the live stage and the exported frames. */
 export const STAGE = {
-  cardWidth: 0.34,
-  cardLeft: 0.065,
-  cardTop: 0.048,
-  cardAspect: 1.36,
-  cardRadius: 0.115,
-  cardPad: 0.058,
-  cardFill: '#f5f5f7',
-  wellFill: '#ffffff',
-  ink: '#0a0a0b',
-  muted: '#737378',
-  stage: '#050506',
+  cardWidth: 0.36,
+  cardLeft: 0.03,
+  cardTop: 0.028,
+  cardAspect: 1.38,
+  cardRadius: 0.055,
+  cardPad: 0.085,
+  cardFill: '#ffffff',
+  wellFill: '#f2f2f4',
+  ink: '#111113',
+  muted: '#8a8a90',
+  stage: '#070708',
   outro: '#ffffff',
 };

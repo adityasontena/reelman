@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AssetDock, type ShowcaseSlot } from './AssetDock';
+import { DEFAULT_IMAGE_ID, DEFAULT_OUTRO_ID, DEFAULT_STAGE_ID, imageLook, outroLook, stageLook, type ImageId, type OutroId, type StageId } from './looks';
 import { DEMO_IMAGES, DEMO_MODEL, SHOWCASE_DEFAULTS, SLOT_COUNT } from './manifest';
+import { DEFAULT_END_MOTION, lockupMotion, writePose, type EndMotionId } from './motion';
 import { recordShowcase } from './recordShowcase';
 import { ShowcaseStage } from './ShowcaseStage';
 import { formatClock, frameAt, totalDuration, type PhaseKind, type TimelineFrame } from './timeline';
@@ -18,6 +20,7 @@ function demoSlots(): ShowcaseSlot[] {
     imageName: `reference-${i + 1}.jpg`,
     modelUrl: DEMO_MODEL,
     modelName: 'sample-model.glb',
+    stageId: DEFAULT_STAGE_ID,
   }));
 }
 
@@ -49,6 +52,12 @@ export const ShowcaseStudio: React.FC<Props> = ({ isDark, isCleanMode, onExitCle
   const [cardLabel, setCardLabel] = useState(SHOWCASE_DEFAULTS.cardLabel);
   const [outroTitle, setOutroTitle] = useState(SHOWCASE_DEFAULTS.outroTitle);
   const [outroSubtitle, setOutroSubtitle] = useState(SHOWCASE_DEFAULTS.outroSubtitle);
+  const [stageId, setStageId] = useState<StageId>(DEFAULT_STAGE_ID);
+  const [outroId, setOutroId] = useState<OutroId>(DEFAULT_OUTRO_ID);
+  const [motionId, setMotionId] = useState<EndMotionId>(DEFAULT_END_MOTION);
+  const [imageId, setImageId] = useState<ImageId>(DEFAULT_IMAGE_ID);
+  const [outroImageUrl, setOutroImageUrl] = useState<string | null>(null);
+  const [outroImageName, setOutroImageName] = useState<string | null>(null);
 
   const [playing, setPlaying] = useState(false);
   const [playhead, setPlayhead] = useState(0);
@@ -66,16 +75,26 @@ export const ShowcaseStudio: React.FC<Props> = ({ isDark, isCleanMode, onExitCle
   const audioRef = useRef<HTMLAudioElement>(null);
   const mixRef = useRef<{ ctx: AudioContext; dest: MediaStreamAudioDestinationNode } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const pickRef = useRef<{ kind: 'image' | 'model' | 'music'; index: number } | null>(null);
+  const pickRef = useRef<{ kind: 'image' | 'model' | 'music' | 'outro'; index: number } | null>(null);
   const imageEls = useRef<HTMLImageElement[]>([]);
+  const outroImageEl = useRef<HTMLImageElement | null>(null);
   const blobs = useRef<string[]>([]);
 
   const phaseRef = useRef<PhaseKind>('solo');
   const indexRef = useRef(0);
   const spinRef = useRef(0);
   const urlsRef = useRef<(string | null)[]>(slots.map((s) => s.modelUrl));
+  const slotsRef = useRef(slots);
+  slotsRef.current = slots;
   const frameRef = useRef<TimelineFrame>(EMPTY_FRAME);
-  const copyRef = useRef({ cardLabel, outroTitle, outroSubtitle });
+  const shownStageId = phase === 'solo' ? (slots[soloIndex]?.stageId ?? stageId) : stageId;
+  const activeStage = stageLook(shownStageId);
+  const activeOutro = outroLook(outroId);
+  const activeImage = imageLook(imageId);
+  const lookRef = useRef(activeStage);
+  lookRef.current = activeStage;
+  const copyRef = useRef({ cardLabel, outroTitle, outroSubtitle, stageId, outroId, imageId, motionId });
+  copyRef.current = { cardLabel, outroTitle, outroSubtitle, stageId, outroId, imageId, motionId };
   const playRef = useRef({
     playing: false,
     t: 0,
@@ -108,8 +127,14 @@ export const ShowcaseStudio: React.FC<Props> = ({ isDark, isCleanMode, onExitCle
   }, [slots]);
 
   useEffect(() => {
-    copyRef.current = { cardLabel, outroTitle, outroSubtitle };
-  }, [cardLabel, outroTitle, outroSubtitle]);
+    if (!outroImageUrl) {
+      outroImageEl.current = null;
+      return;
+    }
+    const img = outroImageEl.current ?? new Image();
+    img.src = outroImageUrl;
+    outroImageEl.current = img;
+  }, [outroImageUrl]);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -175,6 +200,17 @@ export const ShowcaseStudio: React.FC<Props> = ({ isDark, isCleanMode, onExitCle
       phaseRef.current = frame.phase;
       indexRef.current = Math.max(0, frame.index);
       spinRef.current = frame.spin;
+      const stageNow = stageLook(
+        frame.phase === 'solo'
+          ? (slotsRef.current[indexRef.current]?.stageId ?? copyRef.current.stageId)
+          : copyRef.current.stageId,
+      );
+      lookRef.current = stageNow;
+      if (stageRef.current) {
+        stageRef.current.style.background = stageNow.stage;
+        const veil = stageRef.current.querySelector<HTMLElement>('[data-vignette]');
+        if (veil) veil.style.background = stageNow.vignette;
+      }
 
       const resting = !clock.playing && clock.t < 0.05;
       if (cardWrapRef.current) {
@@ -183,6 +219,9 @@ export const ShowcaseStudio: React.FC<Props> = ({ isDark, isCleanMode, onExitCle
       }
       if (outroWrapRef.current) {
         outroWrapRef.current.style.opacity = String(frame.outroOpacity);
+        const pose = lockupMotion(copyRef.current.motionId, frame.phase === 'outro' ? frame.local : 0);
+        writePose(outroWrapRef.current, 'mark', pose.mark);
+        writePose(outroWrapRef.current, 'word', pose.word);
       }
 
       const phaseChanged = frame.phase !== shownPhase || frame.index !== shownIndex;
@@ -322,11 +361,32 @@ export const ShowcaseStudio: React.FC<Props> = ({ isDark, isCleanMode, onExitCle
     showToast(`Music added: ${file.name}`);
   };
 
-  const openPicker = (kind: 'image' | 'model' | 'music', index = 0) => {
+  const assignOutroImage = (file: File) => {
+    if (!file.type.startsWith('image/')) {
+      showToast('Use a PNG, JPG, or WEBP image');
+      return;
+    }
+    const url = takeBlob(file);
+    setOutroImageUrl((prev) => {
+      if (prev?.startsWith('blob:')) URL.revokeObjectURL(prev);
+      return url;
+    });
+    setOutroImageName(file.name);
+  };
+
+  const clearOutroImage = () => {
+    setOutroImageUrl((prev) => {
+      if (prev?.startsWith('blob:')) URL.revokeObjectURL(prev);
+      return null;
+    });
+    setOutroImageName(null);
+  };
+
+  const openPicker = (kind: 'image' | 'model' | 'music' | 'outro', index = 0) => {
     pickRef.current = { kind, index };
     const input = fileRef.current;
     if (!input) return;
-    input.accept = kind === 'image' ? 'image/*' : kind === 'model' ? '.glb,.gltf' : 'audio/*,.mp3,.wav,.m4a,.ogg,.aac';
+    input.accept = kind === 'image' || kind === 'outro' ? 'image/*' : kind === 'model' ? '.glb,.gltf' : 'audio/*,.mp3,.wav,.m4a,.ogg,.aac';
     input.value = '';
     input.click();
   };
@@ -335,6 +395,7 @@ export const ShowcaseStudio: React.FC<Props> = ({ isDark, isCleanMode, onExitCle
     const pick = pickRef.current;
     if (!file || !pick) return;
     if (pick.kind === 'image') assignImage(pick.index, file);
+    else if (pick.kind === 'outro') assignOutroImage(file);
     else if (pick.kind === 'model') assignModel(pick.index, file);
     else assignMusic(file);
   };
@@ -394,6 +455,11 @@ export const ShowcaseStudio: React.FC<Props> = ({ isDark, isCleanMode, onExitCle
     setCardLabel(SHOWCASE_DEFAULTS.cardLabel);
     setOutroTitle(SHOWCASE_DEFAULTS.outroTitle);
     setOutroSubtitle(SHOWCASE_DEFAULTS.outroSubtitle);
+    setStageId(DEFAULT_STAGE_ID);
+    setOutroId(DEFAULT_OUTRO_ID);
+    setMotionId(DEFAULT_END_MOTION);
+    setImageId(DEFAULT_IMAGE_ID);
+    clearOutroImage();
     playRef.current.playing = false;
     playRef.current.t = 0;
     audioRef.current?.pause();
@@ -428,6 +494,13 @@ export const ShowcaseStudio: React.FC<Props> = ({ isDark, isCleanMode, onExitCle
           cardLabel: copyRef.current.cardLabel,
           outroTitle: copyRef.current.outroTitle,
           outroSubtitle: copyRef.current.outroSubtitle,
+          stageId: frameRef.current.phase === 'solo'
+            ? (slotsRef.current[Math.max(0, frameRef.current.index)]?.stageId ?? copyRef.current.stageId)
+            : copyRef.current.stageId,
+          outroId: copyRef.current.outroId,
+          motionId: copyRef.current.motionId,
+          imageId: copyRef.current.imageId,
+          outroImage: outroImageEl.current,
         }),
         onBegin: () => {
           if (audio && musicUrl) audio.currentTime = 0;
@@ -548,9 +621,26 @@ export const ShowcaseStudio: React.FC<Props> = ({ isDark, isCleanMode, onExitCle
           onSolo={setSoloDuration}
           onGroup={setGroupDuration}
           onOutro={setOutroDuration}
+          stageId={stageId}
+          outroId={outroId}
+          motionId={motionId}
+          imageId={imageId}
           onCardLabel={setCardLabel}
           onOutroTitle={setOutroTitle}
           onOutroSubtitle={setOutroSubtitle}
+          outroImageUrl={outroImageUrl}
+          outroImageName={outroImageName}
+          onPickOutroImage={() => openPicker('outro')}
+          onClearOutroImage={clearOutroImage}
+          onStage={setStageId}
+          onSlotStage={(index, id) => {
+            setSlots((prev) => prev.map((slot, i) => (i === index ? { ...slot, stageId: id } : slot)));
+            seek(index * soloDuration + 0.2);
+          }}
+          activeIndex={phase === 'solo' ? soloIndex : -1}
+          onOutroStyle={setOutroId}
+          onMotion={setMotionId}
+          onImageStyle={setImageId}
           onReset={reset}
         />
       )}
@@ -566,11 +656,15 @@ export const ShowcaseStudio: React.FC<Props> = ({ isDark, isCleanMode, onExitCle
             indexRef={indexRef}
             spinRef={spinRef}
             urlsRef={urlsRef}
+            lookRef={lookRef}
+            stageLook={activeStage}
+            outroLook={activeOutro}
+            imageLook={activeImage}
             imageUrl={slots[soloIndex]?.imageUrl ?? null}
-            cardIndex={soloIndex}
             cardLabel={cardLabel}
             outroTitle={outroTitle}
             outroSubtitle={outroSubtitle}
+            outroImageUrl={outroImageUrl}
             onCanvasReady={(canvas) => { canvasRef.current = canvas; }}
             onReady={setReady}
           />

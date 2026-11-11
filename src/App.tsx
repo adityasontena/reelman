@@ -4,6 +4,7 @@ import { ControlToolbar } from './components/ControlToolbar';
 import { DEFAULT_SETTINGS, type ReelSettings } from './types';
 import { startCompositeRecording }  from './lib/videoRecorder';
 import { ShowcaseStudio } from './templates/showcase';
+import { PosterStudio } from './templates/poster/PosterStudio';
 
 /* ══════════════════════════════════════════════════════════
    App — Hydrilla AI 3D Reel Studio
@@ -20,7 +21,7 @@ export const App: React.FC = () => {
   const isDark = settings.appTheme === 'dark';
 
   /* ── UI states ──────────────────────────────────────── */
-  const [studio, setStudio] = useState<'split' | 'showcase'>('showcase');
+  const [studio, setStudio] = useState<'split' | 'showcase' | 'poster'>('showcase');
   const [isCleanMode, setIsCleanMode] = useState(false);
   const [isDragging,  setIsDragging]  = useState(false);
   const [isRecording, setIsRecording] = useState(false);
@@ -216,23 +217,32 @@ export const App: React.FC = () => {
                 className="h-5 w-auto object-contain flex-shrink-0"
                 style={{ maxWidth: 90 }}
               />
-              <div className="h-3.5 w-px mx-1 bg-neutral-200 dark:bg-neutral-800" />
-              <div className="flex items-center gap-0.5 p-0.5 rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-100/80 dark:bg-neutral-900/80">
-                {([['showcase', 'Showcase'], ['split', 'Split']] as const).map(([id, label]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => setStudio(id)}
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors ${
-                      studio === id
-                        ? 'bg-white text-neutral-900 shadow-sm dark:bg-neutral-800 dark:text-white'
-                        : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+              <div className="mx-1.5 h-4 w-px bg-neutral-200 dark:bg-neutral-800" />
+              <nav
+                aria-label="Studio"
+                className="flex items-center rounded-full bg-neutral-100 dark:bg-neutral-900"
+                style={{ padding: 3, gap: 2 }}
+              >
+                {([['showcase', 'Showcase'], ['split', 'Split'], ['poster', 'Poster']] as const).map(([id, label]) => {
+                  const selected = studio === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => setStudio(id)}
+                      className={`rounded-full text-[12px] font-medium tracking-[-0.01em] transition-colors ${
+                        selected
+                          ? 'bg-neutral-900 text-white dark:bg-white dark:text-neutral-900'
+                          : 'text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100'
+                      }`}
+                      style={{ height: 28, padding: '0 14px' }}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </nav>
             </div>
 
             {/* Right controls */}
@@ -264,6 +274,15 @@ export const App: React.FC = () => {
 
       {studio === 'showcase' && (
         <ShowcaseStudio
+          isDark={isDark}
+          isCleanMode={isCleanMode}
+          onExitCleanMode={() => setIsCleanMode(false)}
+          showToast={showToast}
+        />
+      )}
+
+      {studio === 'poster' && (
+        <PosterStudio
           isDark={isDark}
           isCleanMode={isCleanMode}
           onExitCleanMode={() => setIsCleanMode(false)}

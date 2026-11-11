@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
-import type { ReelSettings, BgTheme, AspectRatio } from '../types';
+import { REEL_LOOKS } from './reelLooks';
+import type { ReelSettings, AspectRatio } from '../types';
 
 interface Props {
   settings:        ReelSettings;
@@ -58,7 +59,7 @@ export const ControlToolbar: React.FC<Props> = ({
   return (
     <div
       className="w-full px-5 py-3 flex flex-col gap-3"
-      style={{ maxHeight: 170 }}
+      style={{ maxHeight: 210 }}
     >
       <input ref={imgRef} type="file" className="hidden" accept="image/*"
         onChange={e => e.target.files?.[0] && onImageSelected(e.target.files[0])} />
@@ -216,25 +217,27 @@ export const ControlToolbar: React.FC<Props> = ({
 
         {/* SCENE TAB */}
         {tab === 'scene' && (
-          <div className="flex flex-wrap gap-2 items-center">
-            {([
-              ['auto',       'Auto'       ],
-              ['teal-glow',  'Teal Glow'  ],
-              ['warm-white', 'Warm White' ],
-              ['cool-grey',  'Studio Grey'],
-              ['void-black', 'OLED Black' ],
-              ['cyber-grid', 'Slate Dark' ],
-            ] as [BgTheme, string][]).map(([id, label]) => (
-              <button key={id} onClick={() => onUpdate({ bgTheme: id })}
-                className={`px-3 py-1.5 rounded-lg text-[11px] font-medium border transition-all ${
-                  settings.bgTheme === id
-                    ? 'border-neutral-900 bg-neutral-900 text-white dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-900'
-                    : 'border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900/60 text-neutral-600 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
+          <div className="flex items-center gap-3">
+            <div className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto pb-1">
+              {REEL_LOOKS.map((look) => {
+                const selected = settings.bgTheme === look.id;
+                return (
+                  <button
+                    key={look.id}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => onUpdate({ bgTheme: look.id })}
+                    className={`flex w-14 shrink-0 flex-col items-center gap-1 rounded-lg p-1 ${selected ? 'bg-neutral-200/80 dark:bg-neutral-800' : 'hover:bg-neutral-100 dark:hover:bg-neutral-900'}`}
+                  >
+                    <span
+                      className="block h-6 w-full rounded-md border"
+                      style={{ background: look.swatch, borderColor: selected ? '#18181b' : 'rgba(0,0,0,0.08)' }}
+                    />
+                    <span className="text-[9px] font-medium leading-none text-neutral-500">{look.name}</span>
+                  </button>
+                );
+              })}
+            </div>
 
             <div className="h-4 w-px bg-neutral-200 dark:bg-neutral-800 mx-2" />
 

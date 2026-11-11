@@ -1,5 +1,8 @@
 export type AspectRatio  = 'landscape' | 'reel' | 'square';
-export type BgTheme      = 'auto' | 'warm-white' | 'cool-grey' | 'void-black' | 'teal-glow' | 'cyber-grid';
+export type BgTheme      =
+  | 'studio' | 'gallery' | 'ink' | 'porcelain' | 'concrete'
+  | 'daylight' | 'coast' | 'dusk' | 'grove' | 'city'
+  | 'snow' | 'desert' | 'nightfall' | 'harbor' | 'midnight';
 export type AppTheme     = 'light' | 'dark';
 
 export interface ReelSettings {
@@ -39,7 +42,7 @@ export const DEFAULT_SETTINGS: ReelSettings = {
   appTheme: 'light',
 
   aspectRatio: 'landscape',
-  bgTheme: 'auto',
+  bgTheme: 'studio',
   showGrid: false,
   showGlow: false,
 

@@ -33,6 +33,7 @@ interface Props {
   show3dGrid?: boolean;
   modelScale: number;
   modelElevation: number;
+  keyColor?: string;
   isDark: boolean;
   isRecording?: boolean;
   onCanvasReady?: (canvas: HTMLCanvasElement) => void;
@@ -42,7 +43,7 @@ interface Props {
 export const ModelViewer3D: React.FC<Props> = ({
   modelUrl, autoRotate, rotationSpeed, rotationDirection,
   wireframe, lightingIntensity, showShadow, show3dGrid = true, modelScale,
-  modelElevation, isDark, isRecording = false, onCanvasReady, className = '',
+  modelElevation, keyColor = '#fff7ee', isDark, isRecording = false, onCanvasReady, className = '',
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef    = useRef<HTMLCanvasElement>(null);
@@ -255,11 +256,14 @@ export const ModelViewer3D: React.FC<Props> = ({
     const sp   = scene.getObjectByName('shadowPlane') as THREE.Mesh | undefined;
 
     if (amb)  amb.intensity  = 0.9  * lightingIntensity;
-    if (key)  key.intensity  = 2.0  * lightingIntensity;
+    if (key) {
+      key.intensity = 2.0 * lightingIntensity;
+      key.color.set(keyColor);
+    }
     if (fill) fill.intensity = 1.0  * lightingIntensity;
     if (rim)  rim.intensity  = 1.4  * lightingIntensity;
     if (sp)   sp.visible     = showShadow;
-  }, [lightingIntensity, showShadow]);
+  }, [lightingIntensity, showShadow, keyColor]);
 
   // ── Load model ───────────────────────────────────────────
   useEffect(() => {

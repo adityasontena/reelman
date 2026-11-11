@@ -1,5 +1,6 @@
 import React, { forwardRef } from 'react';
 import { ModelViewer3D } from './ModelViewer3D';
+import { reelLook } from './reelLooks';
 import type { ReelSettings } from '../types';
 
 interface ReelCanvasProps {
@@ -15,18 +16,8 @@ interface ReelCanvasProps {
 export const ReelCanvas = forwardRef<HTMLDivElement, ReelCanvasProps>(
   ({ imageUrl, modelUrl, settings, isDark, isRecording = false, on3DCanvas }, ref) => {
 
-    /* ── Plain Solid Background ──────────────────────── */
-    const bg = (() => {
-      switch (settings.bgTheme) {
-        case 'void-black':  return '#000000';
-        case 'warm-white':  return isDark ? '#141414' : '#fafafa';
-        case 'cool-grey':   return isDark ? '#111215' : '#f4f5f7';
-        case 'teal-glow':   return isDark ? '#052326' : '#ecfdf5';
-        case 'cyber-grid':  return isDark ? '#090a0f' : '#f0f2f6';
-        default: /* auto / plain */
-          return isDark ? '#0f1013' : '#f5f6f9';
-      }
-    })();
+    const look = reelLook(settings.bgTheme);
+    const lightLogo = look.tone === 'light';
 
     /* ── Sizing: fills available space in main ──────── */
     const isVertical = settings.aspectRatio === 'reel';
@@ -45,7 +36,7 @@ export const ReelCanvas = forwardRef<HTMLDivElement, ReelCanvasProps>(
         className="relative flex flex-col overflow-hidden rounded-3xl"
         style={{
           ...sizeStyle,
-          background: bg,
+          background: look.frame,
           boxShadow: isDark
             ? '0 0 0 1px rgba(255,255,255,0.08), 0 24px 64px rgba(0,0,0,0.85)'
             : '0 0 0 1px rgba(0,0,0,0.08), 0 20px 48px rgba(0,0,0,0.08)',
@@ -53,30 +44,29 @@ export const ReelCanvas = forwardRef<HTMLDivElement, ReelCanvasProps>(
         }}
       >
         {/* ── HEADER (Pure & Plain: Only Logo + Subtitle) ── */}
-        <div className="relative z-10 flex flex-col items-center text-center flex-shrink-0 pb-3">
-          {/* Icon mark + wordmark */}
-          <div className="flex items-center gap-2.5 mb-2">
+        <div
+          className={`relative z-10 flex flex-shrink-0 pb-3 ${look.logo === 'left' ? 'flex-row items-center justify-between gap-3' : 'flex-col items-center text-center'}`}
+        >
+          <div className="flex items-center gap-2" style={{ transform: `scale(${settings.logoScale})`, transformOrigin: look.logo === 'left' ? 'left center' : 'center' }}>
             <img
               src="/logo/hyd01-mark.png"
-              alt="Hydrilla icon"
-              className="h-8 w-8 object-contain flex-shrink-0"
-              style={{ filter: isDark ? 'invert(1)' : 'none' }}
+              alt=""
+              className="h-7 w-7 object-contain flex-shrink-0"
+              style={{ filter: lightLogo ? 'brightness(0) invert(1)' : 'none' }}
             />
             <img
-              src={isDark ? '/logo/hydsvg.svg' : '/logo/hydsvgblack.svg'}
+              src={lightLogo ? '/logo/hydsvg.svg' : '/logo/hydsvgblack.svg'}
               alt="Hydrilla"
-              className="h-6 w-auto object-contain"
+              className="h-5 w-auto object-contain"
               style={{ maxWidth: 110 }}
             />
           </div>
-
-          {/* Subtitle badge */}
           <div
-            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-semibold tracking-wider uppercase select-none"
+            className="inline-flex items-center px-3 py-1 rounded-full text-[10px] font-semibold tracking-wider uppercase select-none"
             style={{
-              background: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.04)',
-              border: isDark ? '1px solid rgba(255,255,255,0.09)' : '1px solid rgba(0,0,0,0.08)',
-              color: isDark ? '#94a3b8' : '#475569',
+              background: look.badgeBg,
+              border: `1px solid ${look.border}`,
+              color: look.muted,
             }}
           >
             {settings.headerSubtitle || 'Image-to-3D Generation'}
@@ -92,11 +82,9 @@ export const ReelCanvas = forwardRef<HTMLDivElement, ReelCanvasProps>(
           <div
             className="flex-1 relative overflow-hidden rounded-2xl min-h-0 min-w-0"
             style={{
-              background: isDark ? '#14161b' : '#ffffff',
-              border: isDark ? '1px solid rgba(255,255,255,0.08)' : '1px solid rgba(0,0,0,0.08)',
-              boxShadow: isDark
-                ? '0 2px 8px rgba(0,0,0,0.4)'
-                : '0 2px 8px rgba(0,0,0,0.04)',
+              background: look.image,
+              border: `1px solid ${look.border}`,
+              boxShadow: '0 2px 8px rgba(0,0,0,0.06)',
             }}
           >
             {/* Input badge */}
@@ -104,10 +92,10 @@ export const ReelCanvas = forwardRef<HTMLDivElement, ReelCanvasProps>(
               <div
                 className="absolute top-3 left-3 z-10 flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[9px] font-bold tracking-wider uppercase"
                 style={{
-                  background: isDark ? 'rgba(20,22,27,0.85)' : 'rgba(255,255,255,0.92)',
+                  background: look.badgeBg,
                   backdropFilter: 'blur(8px)',
-                  border: isDark ? '1px solid rgba(255,255,255,0.1)' : '1px solid rgba(0,0,0,0.08)',
-                  color: isDark ? '#cbd5e1' : '#334155',
+                  border: `1px solid ${look.border}`,
+                  color: look.badgeText,
                 }}
               >
                 {settings.leftLabel || 'Input Image'}
@@ -143,11 +131,9 @@ export const ReelCanvas = forwardRef<HTMLDivElement, ReelCanvasProps>(
           <div
             className="flex-1 relative overflow-hidden rounded-2xl min-h-0 min-w-0"
             style={{
-              background: isDark ? '#14161b' : '#ffffff',
-              border: isDark ? '1px solid rgba(255,255,255,0.08)' : '1px solid rgba(0,0,0,0.08)',
-              boxShadow: isDark
-                ? '0 2px 8px rgba(0,0,0,0.4)'
-                : '0 2px 8px rgba(0,0,0,0.04)',
+              background: look.stage,
+              border: `1px solid ${look.border}`,
+              boxShadow: '0 2px 8px rgba(0,0,0,0.06)',
             }}
           >
             {/* 3D badge */}
@@ -155,10 +141,10 @@ export const ReelCanvas = forwardRef<HTMLDivElement, ReelCanvasProps>(
               <div
                 className="absolute top-3 right-3 z-10 flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[9px] font-bold tracking-wider uppercase"
                 style={{
-                  background: isDark ? 'rgba(20,22,27,0.85)' : 'rgba(255,255,255,0.92)',
+                  background: look.badgeBg,
                   backdropFilter: 'blur(8px)',
-                  border: isDark ? '1px solid rgba(255,255,255,0.1)' : '1px solid rgba(0,0,0,0.08)',
-                  color: isDark ? '#cbd5e1' : '#334155',
+                  border: `1px solid ${look.border}`,
+                  color: look.badgeText,
                 }}
               >
                 {settings.rightLabel || 'Generated 3D Model'}
@@ -174,9 +160,10 @@ export const ReelCanvas = forwardRef<HTMLDivElement, ReelCanvasProps>(
               wireframe={settings.wireframe}
               lightingIntensity={settings.lightingIntensity}
               showShadow={settings.showShadow}
-              show3dGrid={settings.show3dGrid}
+              show3dGrid={settings.show3dGrid && look.kind === 'studio'}
               modelScale={settings.modelScale}
               modelElevation={settings.modelElevation}
+              keyColor={look.key}
               isDark={isDark}
               isRecording={isRecording}
               onCanvasReady={on3DCanvas}
@@ -188,7 +175,7 @@ export const ReelCanvas = forwardRef<HTMLDivElement, ReelCanvasProps>(
         <div className="relative z-10 flex-shrink-0 flex items-center pt-2.5">
           <span
             className="text-[10px] font-semibold tracking-wider uppercase"
-            style={{ color: '#71717a' }}
+            style={{ color: look.muted }}
           >
             hydrilla.ai
           </span>

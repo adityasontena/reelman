@@ -7,6 +7,7 @@
  * badges, and layout of ReelCanvas.tsx.
  */
 
+import { reelLook } from '../components/reelLooks';
 import type { AspectRatio } from '../types';
 
 export interface CompositeRecordOptions {
@@ -115,25 +116,14 @@ export async function startCompositeRecording(opts: CompositeRecordOptions): Pro
     ctx.imageSmoothingQuality = 'high';
     ctx.scale(scaleFactor, scaleFactor);
 
-    // ── Exact theme colors matching ReelCanvas.tsx ───────
-    const bg = (() => {
-      switch (bgTheme) {
-        case 'void-black':  return '#000000';
-        case 'warm-white':  return isDark ? '#141414' : '#fafafa';
-        case 'cool-grey':   return isDark ? '#111215' : '#f4f5f7';
-        case 'teal-glow':   return isDark ? '#052326' : '#f0fdf4';
-        case 'cyber-grid':  return isDark ? '#090a0f' : '#f0f2f6';
-        default:
-          return isDark ? '#0f1013' : '#f5f6f9';
-      }
-    })();
-
-    const cardBg    = isDark ? '#14161b' : '#ffffff';
-    const cardBrd   = isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.08)';
-    const textMuted = isDark ? '#71717a' : '#71717a';
-    const badgeBg   = isDark ? 'rgba(20, 22, 27, 0.90)' : 'rgba(255, 255, 255, 0.95)';
-    const badgeBrd  = isDark ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.08)';
-    const badgeText = isDark ? '#cbd5e1' : '#334155';
+    const look = reelLook(bgTheme);
+    const bg = look.frame;
+    const cardBg = look.image;
+    const cardBrd = look.border;
+    const textMuted = look.muted;
+    const badgeBg = look.badgeBg;
+    const badgeBrd = look.border;
+    const badgeText = look.badgeText;
 
     // ── Layout geometry (in base logical coordinates W × H) ───
     const PAD      = 24;
@@ -170,7 +160,7 @@ export async function startCompositeRecording(opts: CompositeRecordOptions): Pro
         const img = new Image();
         img.onload = () => { wordmarkImg = img; resolve(); };
         img.onerror = () => { wordmarkImg = null; resolve(); };
-        img.src = isDark ? '/logo/hydsvg.svg' : '/logo/hydsvgblack.svg';
+        img.src = look.tone === 'light' ? '/logo/hydsvg.svg' : '/logo/hydsvgblack.svg';
       }),
     ]);
 
@@ -192,15 +182,12 @@ export async function startCompositeRecording(opts: CompositeRecordOptions): Pro
       }
 
       const totalLogoW = markSize + 10 + wordmarkW;
-      const startLogoX = (W - totalLogoW) / 2;
+      const startLogoX = look.logo === 'left' ? PAD : (W - totalLogoW) / 2;
       const logoCenterY = isVertical ? 38 : 30;
 
-      // Draw Icon Mark
       if (markImg) {
         ctx.save();
-        if (isDark) {
-          ctx.filter = 'invert(1)';
-        }
+        if (look.tone === 'light') ctx.filter = 'brightness(0) invert(1)';
         ctx.drawImage(markImg, startLogoX, logoCenterY - markSize / 2, markSize, markSize);
         ctx.restore();
       }
@@ -216,17 +203,17 @@ export async function startCompositeRecording(opts: CompositeRecordOptions): Pro
       const subTextWidth = ctx.measureText(subText).width;
       const subBadgeW = subTextWidth + 24;
       const subBadgeH = 22;
-      const subBadgeX = (W - subBadgeW) / 2;
+      const subBadgeX = look.logo === 'left' ? W - PAD - subBadgeW : (W - subBadgeW) / 2;
       const subBadgeY = isVertical ? 68 : 54;
 
-      ctx.fillStyle = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)';
+      ctx.fillStyle = look.badgeBg;
       drawRoundedRect(ctx, subBadgeX, subBadgeY, subBadgeW, subBadgeH, 100);
       ctx.fill();
-      ctx.strokeStyle = isDark ? 'rgba(255,255,255,0.09)' : 'rgba(0,0,0,0.08)';
+      ctx.strokeStyle = look.border;
       ctx.lineWidth = 1;
       ctx.stroke();
 
-      ctx.fillStyle = isDark ? '#94a3b8' : '#475569';
+      ctx.fillStyle = look.muted;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(subText, subBadgeX + subBadgeW / 2, subBadgeY + subBadgeH / 2 + 0.5);
@@ -305,7 +292,16 @@ export async function startCompositeRecording(opts: CompositeRecordOptions): Pro
       ctx.shadowColor = isDark ? 'rgba(0,0,0,0.5)' : 'rgba(0,0,0,0.06)';
       ctx.shadowBlur = 12;
       ctx.shadowOffsetY = 3;
-      ctx.fillStyle = cardBg;
+      if (look.stageStops) {
+        const sky = ctx.createLinearGradient(rightX, rightY, rightX, rightY + colH);
+        sky.addColorStop(0, look.stageStops[0]);
+        sky.addColorStop(0.42, look.stageStops[0]);
+        sky.addColorStop(0.72, look.stageStops[1]);
+        sky.addColorStop(1, look.stageStops[1]);
+        ctx.fillStyle = sky;
+      } else {
+        ctx.fillStyle = look.stage;
+      }
       drawRoundedRect(ctx, rightX, rightY, colW, colH, RADIUS);
       ctx.fill();
 

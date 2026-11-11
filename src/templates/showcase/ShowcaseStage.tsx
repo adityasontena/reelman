@@ -1,4 +1,5 @@
 import React from 'react';
+import type { ImageLook, OutroLook, StageLook } from './looks';
 import { STAGE } from './manifest';
 import { OutroPlate } from './OutroPlate';
 import { ReferenceCard } from './ReferenceCard';
@@ -13,19 +14,24 @@ interface Props {
   indexRef: React.MutableRefObject<number>;
   spinRef: React.MutableRefObject<number>;
   urlsRef: React.MutableRefObject<(string | null)[]>;
+  lookRef: React.MutableRefObject<StageLook>;
+  stageLook: StageLook;
+  outroLook: OutroLook;
+  imageLook: ImageLook;
   imageUrl: string | null;
-  cardIndex: number;
   cardLabel: string;
   outroTitle: string;
   outroSubtitle: string;
+  outroImageUrl: string | null;
   onCanvasReady: (canvas: HTMLCanvasElement | null) => void;
   onReady: (ready: boolean) => void;
 }
 
 export const ShowcaseStage: React.FC<Props> = ({
   stageRef, cardWrapRef, outroWrapRef,
-  phaseRef, indexRef, spinRef, urlsRef,
-  imageUrl, cardIndex, cardLabel, outroTitle, outroSubtitle,
+  phaseRef, indexRef, spinRef, urlsRef, lookRef,
+  stageLook, outroLook, imageLook,
+  imageUrl, cardLabel, outroTitle, outroSubtitle, outroImageUrl,
   onCanvasReady, onReady,
 }) => {
   return (
@@ -39,7 +45,7 @@ export const ShowcaseStage: React.FC<Props> = ({
           maxHeight: '100%',
           maxWidth: '100%',
           aspectRatio: '9 / 16',
-          background: STAGE.stage,
+          background: stageLook.stage,
         boxShadow: '0 0 0 1px rgba(255,255,255,0.06), 0 30px 80px rgba(0,0,0,0.45)',
         containerType: 'inline-size',
       }}
@@ -49,15 +55,15 @@ export const ShowcaseStage: React.FC<Props> = ({
         indexRef={indexRef}
         spinRef={spinRef}
         urlsRef={urlsRef}
+        lookRef={lookRef}
         onCanvasReady={onCanvasReady}
         onReady={onReady}
       />
 
       <div
+        data-vignette=""
         className="pointer-events-none absolute inset-0"
-        style={{
-          background: 'radial-gradient(ellipse at 50% 42%, transparent 36%, rgba(0,0,0,0.45) 100%)',
-        }}
+        style={{ background: stageLook.vignette }}
       />
 
       <div
@@ -71,7 +77,7 @@ export const ShowcaseStage: React.FC<Props> = ({
           opacity: 1,
         }}
       >
-        <ReferenceCard imageUrl={imageUrl} index={cardIndex} label={cardLabel} />
+        <ReferenceCard imageUrl={imageUrl} label={cardLabel} imageLook={imageLook} />
       </div>
 
       <div
@@ -79,7 +85,7 @@ export const ShowcaseStage: React.FC<Props> = ({
         className="absolute inset-0"
         style={{ opacity: 0 }}
       >
-        <OutroPlate title={outroTitle} subtitle={outroSubtitle} />
+        <OutroPlate look={outroLook} title={outroTitle} subtitle={outroSubtitle} imageUrl={outroImageUrl} />
       </div>
     </div>
   );
