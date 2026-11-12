@@ -112,6 +112,36 @@ function Field({
   );
 }
 
+function ImportIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+      <polyline points="17 8 12 3 7 8" />
+      <line x1="12" y1="3" x2="12" y2="15" />
+    </svg>
+  );
+}
+
+function ImageIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
+      <rect x="3" y="3" width="18" height="18" rx="2" />
+      <circle cx="8.5" cy="8.5" r="1.5" />
+      <polyline points="21 15 16 10 5 21" />
+    </svg>
+  );
+}
+
+function ModelIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
+      <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
+      <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
+      <line x1="12" y1="22.08" x2="12" y2="12" />
+    </svg>
+  );
+}
+
 export const AssetDock: React.FC<Props> = ({
   slots, musicName, musicVolume,
   soloDuration, groupDuration, outroDuration, rotationSpeed,
@@ -155,21 +185,48 @@ export const AssetDock: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={(e) => { e.stopPropagation(); onPickImage(i); }}
-                className="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-neutral-100 dark:bg-neutral-950"
-                title="Replace reference image"
+                className="group relative h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-neutral-100 dark:bg-neutral-950"
+                title="Import image"
               >
                 <img src={slot.imageUrl} alt="" className="h-full w-full object-contain" />
+                <span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-black/55 py-1 text-[10px] font-medium text-white opacity-0 transition-opacity group-hover:opacity-100">
+                  <ImportIcon />
+                  Image
+                </span>
               </button>
               <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                 <span className="text-[13px] font-semibold tabular-nums text-neutral-400">{String(i + 1).padStart(2, '0')}</span>
-                <p className="truncate text-[14px] font-medium text-neutral-800 dark:text-neutral-100">{slot.imageName}</p>
+                <button
+                  type="button"
+                  onClick={(e) => { e.stopPropagation(); onPickImage(i); }}
+                  className="flex min-w-0 items-center gap-2 rounded-lg border border-neutral-200 bg-neutral-50 px-2 py-1.5 text-left hover:border-neutral-400 hover:bg-white dark:border-neutral-700 dark:bg-neutral-950 dark:hover:border-neutral-500 dark:hover:bg-neutral-900"
+                  title="Import image"
+                >
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-white text-neutral-600 dark:bg-neutral-900 dark:text-neutral-300">
+                    <ImageIcon />
+                  </span>
+                  <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-neutral-800 dark:text-neutral-100">
+                    {slot.imageName}
+                  </span>
+                  <span className="shrink-0 text-neutral-400">
+                    <ImportIcon />
+                  </span>
+                </button>
                 <button
                   type="button"
                   onClick={(e) => { e.stopPropagation(); onPickModel(i); }}
-                  className="truncate text-left text-[13px] text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100"
-                  title="Replace GLB model"
+                  className="flex min-w-0 items-center gap-2 rounded-lg border border-neutral-200 bg-neutral-50 px-2 py-1.5 text-left hover:border-neutral-400 hover:bg-white dark:border-neutral-700 dark:bg-neutral-950 dark:hover:border-neutral-500 dark:hover:bg-neutral-900"
+                  title="Import GLB model"
                 >
-                  {slot.modelName}
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-white text-neutral-600 dark:bg-neutral-900 dark:text-neutral-300">
+                    <ModelIcon />
+                  </span>
+                  <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-neutral-800 dark:text-neutral-100">
+                    {slot.modelName}
+                  </span>
+                  <span className="shrink-0 text-neutral-400">
+                    <ImportIcon />
+                  </span>
                 </button>
                 <label className="mt-1 flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
                   <span
