@@ -15,6 +15,7 @@ interface Props {
   spinRef: React.MutableRefObject<number>;
   modelOpacityRef: React.MutableRefObject<number>;
   urlsRef: React.MutableRefObject<(string | null)[]>;
+  facingRef: React.MutableRefObject<number[]>;
   lookRef: React.MutableRefObject<StageLook>;
   captureSizeRef: React.MutableRefObject<CaptureSize | null>;
   stageLook: StageLook;
@@ -31,7 +32,7 @@ interface Props {
 
 export const ShowcaseStage: React.FC<Props> = ({
   stageRef, cardWrapRef, outroWrapRef,
-  phaseRef, indexRef, spinRef, modelOpacityRef, urlsRef, lookRef, captureSizeRef,
+  phaseRef, indexRef, spinRef, modelOpacityRef, urlsRef, facingRef, lookRef, captureSizeRef,
   stageLook, outroLook, imageLook,
   imageUrl, cardLabel, outroTitle, outroSubtitle, outroImageUrl,
   onCanvasReady, onReady,
@@ -58,6 +59,7 @@ export const ShowcaseStage: React.FC<Props> = ({
         spinRef={spinRef}
         modelOpacityRef={modelOpacityRef}
         urlsRef={urlsRef}
+        facingRef={facingRef}
         lookRef={lookRef}
         captureSizeRef={captureSizeRef}
         onCanvasReady={onCanvasReady}

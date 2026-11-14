@@ -1,5 +1,5 @@
 import React from 'react';
-import { lockupMetrics } from './lockup';
+import { LOCKUP_AI, lockupMetrics } from './lockup';
 
 interface Props {
   tone: 'dark' | 'light';
@@ -9,16 +9,13 @@ interface Props {
 
 /**
  * Mark, wordmark, and “AI” share one cap line and one baseline.
- * The wordmark SVG is taller than its caps, so the type is placed on the
- * baseline inside the file rather than on the image box.
+ * Geometry matches canvas drawLockup (see lockup.ts) so preview ≡ export.
  */
 export const BrandLockup: React.FC<Props> = ({ tone, mark }) => {
   const color = tone === 'dark' ? '#111113' : '#f4f4f5';
   const word = tone === 'dark' ? '/logo/hydsvgblack.svg' : '/logo/hydsvg.svg';
   const m = lockupMetrics(1);
-  /** AI advance width at the lockup scale, so the row has no empty end. */
-  const aiAdvance = m.aiSize * 0.92;
-  const svgWidth = m.wordWidth + m.gap + aiAdvance;
+  const svgWidth = m.wordWidth + m.gap + m.aiAdvance;
   const part = (prefix: 'mark' | 'word'): React.CSSProperties => ({
     opacity: `var(--${prefix}-o, 1)`,
     transform: `translate(calc(var(--${prefix}-x, 0) * 1em), calc(var(--${prefix}-y, 0) * 1em)) scale(var(--${prefix}-s, 1))`,
@@ -29,7 +26,7 @@ export const BrandLockup: React.FC<Props> = ({ tone, mark }) => {
   return (
     <div
       className="inline-flex items-center justify-center"
-      style={{ height: mark, gap: '0.16em', fontSize: mark }}
+      style={{ height: mark, gap: `${m.gap}em`, fontSize: mark }}
     >
       <img
         src="/logo/hyd01-mark.png"
@@ -54,8 +51,8 @@ export const BrandLockup: React.FC<Props> = ({ tone, mark }) => {
           fill={color}
           fontFamily='"Plus Jakarta Sans", sans-serif'
           fontSize={m.aiSize}
-          fontWeight={650}
-          letterSpacing="-0.045em"
+          fontWeight={LOCKUP_AI.weight}
+          letterSpacing={`${LOCKUP_AI.trackingEm}em`}
         >
           AI
         </text>

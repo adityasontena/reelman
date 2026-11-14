@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AssetDock, type ShowcaseSlot } from './AssetDock';
 import { DEFAULT_IMAGE_ID, DEFAULT_OUTRO_ID, DEFAULT_STAGE_ID, imageLook, outroLook, stageLook, type ImageId, type OutroId, type StageId } from './looks';
-import { DEMO_IMAGES, DEMO_MODEL, SHOWCASE_DEFAULTS, SLOT_COUNT } from './manifest';
+import { DEMO_IMAGES, DEMO_MODEL, MAX_SLOT_COUNT, MIN_SLOT_COUNT, SHOWCASE_DEFAULTS, SLOT_COUNT } from './manifest';
 import { DEFAULT_END_MOTION, lockupMotion, writePose, type EndMotionId } from './motion';
-import { recordShowcase } from './recordShowcase';
+import { REEL_4K, recordShowcase } from './recordShowcase';
 import { ShowcaseStage } from './ShowcaseStage';
 import { formatClock, frameAt, totalDuration, type PhaseKind, type TimelineFrame } from './timeline';
 
@@ -14,14 +14,19 @@ interface Props {
   showToast: (msg: string) => void;
 }
 
-function demoSlots(): ShowcaseSlot[] {
-  return DEMO_IMAGES.map((imageUrl, i) => ({
-    imageUrl,
-    imageName: `reference-${i + 1}.jpg`,
+function makeSlot(index: number): ShowcaseSlot {
+  return {
+    imageUrl: DEMO_IMAGES[index % DEMO_IMAGES.length],
+    imageName: `reference-${index + 1}.jpg`,
     modelUrl: DEMO_MODEL,
     modelName: 'sample-model.glb',
     stageId: DEFAULT_STAGE_ID,
-  }));
+    facingDeg: 0,
+  };
+}
+
+function demoSlots(count = SLOT_COUNT): ShowcaseSlot[] {
+  return Array.from({ length: count }, (_, i) => makeSlot(i));
 }
 
 function isAudio(file: File): boolean {
@@ -43,7 +48,8 @@ const EMPTY_FRAME: TimelineFrame = frameAt(0, {
 });
 
 export const ShowcaseStudio: React.FC<Props> = ({ isDark, isCleanMode, onExitCleanMode, showToast }) => {
-  const [slots, setSlots] = useState<ShowcaseSlot[]>(demoSlots);
+  const [slots, setSlots] = useState<ShowcaseSlot[]>(() => demoSlots(SLOT_COUNT));
+  const [slotCount, setSlotCount] = useState(SLOT_COUNT);
   const [musicUrl, setMusicUrl] = useState<string | null>(null);
   const [musicName, setMusicName] = useState<string | null>(null);
   const [musicVolume, setMusicVolume] = useState(SHOWCASE_DEFAULTS.musicVolume);
@@ -88,6 +94,7 @@ export const ShowcaseStudio: React.FC<Props> = ({ isDark, isCleanMode, onExitCle
   const spinRef = useRef(0);
   const modelOpacityRef = useRef(1);
   const urlsRef = useRef<(string | null)[]>(slots.map((s) => s.modelUrl));
+  const facingRef = useRef<number[]>(slots.map((s) => s.facingDeg));
   const slotsRef = useRef(slots);
   slotsRef.current = slots;
   const frameRef = useRef<TimelineFrame>(EMPTY_FRAME);
@@ -108,11 +115,12 @@ export const ShowcaseStudio: React.FC<Props> = ({ isDark, isCleanMode, onExitCle
     group: groupDuration,
     outro: outroDuration,
     spin: rotationSpeed,
+    slots: slotCount,
   });
 
   const duration = useMemo(
-    () => totalDuration({ soloDuration, groupDuration, outroDuration, slotCount: SLOT_COUNT }),
-    [soloDuration, groupDuration, outroDuration],
+    () => totalDuration({ soloDuration, groupDuration, outroDuration, slotCount }),
+    [soloDuration, groupDuration, outroDuration, slotCount],
   );
 
   useEffect(() => {
@@ -120,11 +128,14 @@ export const ShowcaseStudio: React.FC<Props> = ({ isDark, isCleanMode, onExitCle
     playRef.current.group = groupDuration;
     playRef.current.outro = outroDuration;
     playRef.current.spin = rotationSpeed;
+    playRef.current.slots = slotCount;
     if (playRef.current.t > duration) playRef.current.t = duration;
-  }, [soloDuration, groupDuration, outroDuration, rotationSpeed, duration]);
+  }, [soloDuration, groupDuration, outroDuration, rotationSpeed, slotCount, duration]);
 
   useEffect(() => {
     urlsRef.current = slots.map((s) => s.modelUrl);
+    facingRef.current = slots.map((s) => s.facingDeg);
+    imageEls.current = imageEls.current.slice(0, slots.length);
     slots.forEach((slot, i) => {
       const img = imageEls.current[i] ?? new Image();
       img.src = slot.imageUrl;
@@ -169,7 +180,7 @@ export const ShowcaseStudio: React.FC<Props> = ({ isDark, isCleanMode, onExitCle
     soloDuration: playRef.current.solo,
     groupDuration: playRef.current.group,
     outroDuration: playRef.current.outro,
-    slotCount: SLOT_COUNT,
+    slotCount: playRef.current.slots,
     rotationSpeed: playRef.current.spin,
   }), []);
 
@@ -187,7 +198,7 @@ export const ShowcaseStudio: React.FC<Props> = ({ isDark, isCleanMode, onExitCle
           soloDuration: clock.solo,
           groupDuration: clock.group,
           outroDuration: clock.outro,
-          slotCount: SLOT_COUNT,
+          slotCount: clock.slots,
         });
         if (clock.t >= total) {
           clock.t = total;
@@ -201,7 +212,7 @@ export const ShowcaseStudio: React.FC<Props> = ({ isDark, isCleanMode, onExitCle
         soloDuration: clock.solo,
         groupDuration: clock.group,
         outroDuration: clock.outro,
-        slotCount: SLOT_COUNT,
+        slotCount: clock.slots,
         rotationSpeed: clock.spin,
       });
       frameRef.current = frame;
@@ -423,13 +434,13 @@ export const ShowcaseStudio: React.FC<Props> = ({ isDark, isCleanMode, onExitCle
       setSlots((prev) => {
         const next = prev.map((slot) => ({ ...slot }));
         images.forEach((file, i) => {
-          if (i >= SLOT_COUNT) return;
+          if (i >= next.length) return;
           if (next[i].imageUrl.startsWith('blob:')) URL.revokeObjectURL(next[i].imageUrl);
           next[i].imageUrl = takeBlob(file);
           next[i].imageName = file.name;
         });
         models.forEach((file, i) => {
-          if (i >= SLOT_COUNT) return;
+          if (i >= next.length) return;
           if (next[i].modelUrl.startsWith('blob:')) URL.revokeObjectURL(next[i].modelUrl);
           next[i].modelUrl = takeBlob(file);
           next[i].modelName = file.name;
@@ -446,14 +457,47 @@ export const ShowcaseStudio: React.FC<Props> = ({ isDark, isCleanMode, onExitCle
     if (parts.length) showToast(`Added ${parts.join(', ')}`);
   };
 
+  const changeSlotCount = (count: number) => {
+    if (recording) return;
+    const nextCount = Math.min(MAX_SLOT_COUNT, Math.max(MIN_SLOT_COUNT, Math.round(count)));
+    if (nextCount === slotCount) return;
+    setSlots((prev) => {
+      if (nextCount < prev.length) {
+        prev.slice(nextCount).forEach((slot) => {
+          if (slot.imageUrl.startsWith('blob:')) URL.revokeObjectURL(slot.imageUrl);
+          if (slot.modelUrl.startsWith('blob:')) URL.revokeObjectURL(slot.modelUrl);
+        });
+        return prev.slice(0, nextCount);
+      }
+      return [...prev, ...Array.from({ length: nextCount - prev.length }, (_, i) => makeSlot(prev.length + i))];
+    });
+    setSlotCount(nextCount);
+    playRef.current.slots = nextCount;
+    setSoloIndex((i) => Math.min(i, nextCount - 1));
+    const nextDuration = totalDuration({
+      soloDuration: playRef.current.solo,
+      groupDuration: playRef.current.group,
+      outroDuration: playRef.current.outro,
+      slotCount: nextCount,
+    });
+    if (playRef.current.t > nextDuration) {
+      playRef.current.t = nextDuration;
+      playRef.current.origin = nextDuration;
+      setPlayhead(nextDuration);
+    }
+    showToast(`${nextCount} model${nextCount > 1 ? 's' : ''} in reel`);
+  };
+
   const reset = () => {
     setSlots((prev) => {
       prev.forEach((slot) => {
         if (slot.imageUrl.startsWith('blob:')) URL.revokeObjectURL(slot.imageUrl);
         if (slot.modelUrl.startsWith('blob:')) URL.revokeObjectURL(slot.modelUrl);
       });
-      return demoSlots();
+      return demoSlots(SLOT_COUNT);
     });
+    setSlotCount(SLOT_COUNT);
+    playRef.current.slots = SLOT_COUNT;
     setMusicUrl((prev) => {
       if (prev?.startsWith('blob:')) URL.revokeObjectURL(prev);
       return null;
@@ -478,6 +522,7 @@ export const ShowcaseStudio: React.FC<Props> = ({ isDark, isCleanMode, onExitCle
     audioRef.current?.pause();
     setPlaying(false);
     setPlayhead(0);
+    setSoloIndex(0);
     showToast('Showcase template restored');
   };
 
@@ -486,23 +531,41 @@ export const ShowcaseStudio: React.FC<Props> = ({ isDark, isCleanMode, onExitCle
       showToast('The stage is still getting ready');
       return;
     }
+
     const audio = audioRef.current;
-    const mix = musicUrl ? ensureMix() : null;
-    if (audio && musicUrl) {
-      audio.currentTime = 0;
-      void audio.play().catch(() => undefined);
-    }
+    // Pause live playback — export muxes music offline so seeking cannot break the song.
+    audio?.pause();
     setRecording(true);
     setRecLeft(Math.ceil(duration));
     playRef.current.playing = false;
     setPlaying(false);
-    captureSizeRef.current = { w: 2160, h: 3840 };
+
+    // Start from the opening solo so the file is never blank / mid-scrub.
+    const opening = frameAt(0, config());
+    playRef.current.t = 0;
+    playRef.current.origin = 0;
+    playRef.current.anchor = performance.now();
+    frameRef.current = opening;
+    phaseRef.current = opening.phase;
+    indexRef.current = Math.max(0, opening.index);
+    spinRef.current = opening.spin;
+    modelOpacityRef.current = 1;
+    lookRef.current = stageLook(slotsRef.current[0]?.stageId ?? copyRef.current.stageId);
+    setPlayhead(0);
+    setPhase('solo');
+    setSoloIndex(0);
+    if (cardWrapRef.current) cardWrapRef.current.style.opacity = '1';
+    if (outroWrapRef.current) outroWrapRef.current.style.opacity = '0';
+
+    // Force the WebGL buffer to true 4K reel (9:16) for the encode.
+    captureSizeRef.current = { w: REEL_4K.w, h: REEL_4K.h };
     await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
     try {
       await recordShowcase({
         threeCanvas: canvasRef.current,
         duration,
-        audioStream: mix?.dest.stream ?? null,
+        musicUrl,
+        musicVolume,
         getSnapshot: () => ({
           frame: frameRef.current,
           image: imageEls.current[Math.max(0, frameRef.current.index)] ?? null,
@@ -518,13 +581,48 @@ export const ShowcaseStudio: React.FC<Props> = ({ isDark, isCleanMode, onExitCle
           outroImage: outroImageEl.current,
         }),
         onBegin: () => {
-          if (audio && musicUrl) audio.currentTime = 0;
+          const start = frameAt(0, config());
           playRef.current.t = 0;
           playRef.current.origin = 0;
           playRef.current.anchor = performance.now();
-          playRef.current.playing = true;
-          setPlaying(true);
+          // Keep the clock parked; export advances time per encoded frame.
+          playRef.current.playing = false;
+          frameRef.current = start;
+          phaseRef.current = start.phase;
+          indexRef.current = Math.max(0, start.index);
+          spinRef.current = start.spin;
+          modelOpacityRef.current = 1;
+          setPlaying(false);
           setPlayhead(0);
+        },
+        onFrameTime: (time) => {
+          const frame = frameAt(time, config());
+          playRef.current.t = time;
+          playRef.current.origin = time;
+          playRef.current.anchor = performance.now();
+          playRef.current.playing = false;
+          frameRef.current = frame;
+          phaseRef.current = frame.phase;
+          indexRef.current = Math.max(0, frame.index);
+          spinRef.current = frame.spin;
+          modelOpacityRef.current = frame.phase === 'outro' ? 0 : 1;
+          if (cardWrapRef.current) {
+            cardWrapRef.current.style.opacity = String(frame.phase === 'solo' ? frame.cardOpacity : 0);
+          }
+          if (outroWrapRef.current) {
+            outroWrapRef.current.style.opacity = String(frame.outroOpacity);
+            if (frame.phase === 'outro') {
+              const pose = lockupMotion(copyRef.current.motionId, frame.local);
+              writePose(outroWrapRef.current, 'mark', pose.mark);
+              writePose(outroWrapRef.current, 'word', pose.word);
+            }
+          }
+          const stageNow = stageLook(
+            frame.phase === 'solo'
+              ? (slotsRef.current[Math.max(0, frame.index)]?.stageId ?? copyRef.current.stageId)
+              : copyRef.current.stageId,
+          );
+          lookRef.current = stageNow;
         },
         onProgress: setRecLeft,
       });
@@ -544,7 +642,7 @@ export const ShowcaseStudio: React.FC<Props> = ({ isDark, isCleanMode, onExitCle
   const phaseLabel = phase === 'solo'
     ? `Model ${String(soloIndex + 1).padStart(2, '0')}`
     : phase === 'group'
-      ? 'All four'
+      ? (slotCount === 1 ? 'Group' : `All ${slotCount}`)
       : 'Outro';
 
   const transport = (
@@ -631,6 +729,8 @@ export const ShowcaseStudio: React.FC<Props> = ({ isDark, isCleanMode, onExitCle
       {!isCleanMode && (
         <AssetDock
           slots={slots}
+          slotCount={slotCount}
+          maxSlotCount={MAX_SLOT_COUNT}
           musicName={musicName}
           musicVolume={musicVolume}
           soloDuration={soloDuration}
@@ -640,6 +740,7 @@ export const ShowcaseStudio: React.FC<Props> = ({ isDark, isCleanMode, onExitCle
           cardLabel={cardLabel}
           outroTitle={outroTitle}
           outroSubtitle={outroSubtitle}
+          onSlotCount={changeSlotCount}
           onPickImage={(i) => openPicker('image', i)}
           onPickModel={(i) => openPicker('model', i)}
           onPickMusic={() => openPicker('music')}
@@ -672,6 +773,10 @@ export const ShowcaseStudio: React.FC<Props> = ({ isDark, isCleanMode, onExitCle
             setSlots((prev) => prev.map((slot, i) => (i === index ? { ...slot, stageId: id } : slot)));
             seek(index * soloDuration + 0.2);
           }}
+          onSlotFacing={(index, deg) => {
+            setSlots((prev) => prev.map((slot, i) => (i === index ? { ...slot, facingDeg: deg } : slot)));
+            seek(index * soloDuration + 0.2);
+          }}
           onFocusSlot={(index) => seek(index * soloDuration + 0.35)}
           activeIndex={phase === 'solo' ? soloIndex : -1}
           onOutroStyle={setOutroId}
@@ -693,6 +798,7 @@ export const ShowcaseStudio: React.FC<Props> = ({ isDark, isCleanMode, onExitCle
             spinRef={spinRef}
             modelOpacityRef={modelOpacityRef}
             urlsRef={urlsRef}
+            facingRef={facingRef}
             lookRef={lookRef}
             captureSizeRef={captureSizeRef}
             stageLook={activeStage}

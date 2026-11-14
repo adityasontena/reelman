@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { BrandLockup } from '../showcase/BrandLockup';
-import { lockupMetrics } from '../showcase/lockup';
+import { LOCKUP_AI, lockupMetrics } from '../showcase/lockup';
 
 interface Props {
   isDark: boolean;
@@ -396,15 +396,14 @@ export const PosterStudio: React.FC<Props> = ({ isCleanMode, onExitCleanMode, sh
         ctx.restore();
         ctx.drawImage(wordImg, x + mark + m.gap, y + m.wordTop, m.wordWidth, m.wordHeight);
         ctx.fillStyle = ink;
-        ctx.font = `650 ${Math.round(m.aiSize)}px "Plus Jakarta Sans", sans-serif`;
+        ctx.font = `${LOCKUP_AI.weight} ${Math.round(m.aiSize)}px "Plus Jakarta Sans", sans-serif`;
         ctx.textAlign = 'left';
         ctx.textBaseline = 'alphabetic';
-        ctx.letterSpacing = `${m.aiSize * -0.045}px`;
+        ctx.letterSpacing = `${m.aiSize * LOCKUP_AI.trackingEm}px`;
         const aiX = x + mark + m.gap + m.wordWidth + m.gap;
         ctx.fillText('AI', aiX, y + m.baselineY);
-        const aiW = Math.max(ctx.measureText('AI').width, m.aiSize * 0.92);
         ctx.letterSpacing = '0px';
-        return mark + m.gap + m.wordWidth + m.gap + aiW;
+        return mark + m.gap + m.wordWidth + m.gap + m.aiAdvance;
       };
 
       const drawMeta = (text: string, x: number, y: number, align: CanvasTextAlign, sizePx: number) => {
@@ -460,11 +459,7 @@ export const PosterStudio: React.FC<Props> = ({ isCleanMode, onExitCleanMode, sh
         ctx.textBaseline = 'top';
         ctx.fillText(partnerLabel, W * 0.25, H * 0.42 + mark + H * 0.04);
         const m = lockupMetrics(mark);
-        ctx.font = `650 ${Math.round(m.aiSize)}px "Plus Jakarta Sans", sans-serif`;
-        ctx.letterSpacing = `${m.aiSize * -0.045}px`;
-        const aiW = Math.max(ctx.measureText('AI').width, m.aiSize * 0.92);
-        ctx.letterSpacing = '0px';
-        const lockW = mark + m.gap + m.wordWidth + m.gap + aiW;
+        const lockW = mark + m.gap + m.wordWidth + m.gap + m.aiAdvance;
         drawLockup(W * 0.75 - lockW / 2, H * 0.42);
         drawMeta(line || 'Image to 3D', W * 0.75, H * 0.42 + mark + H * 0.05, 'center', W * 0.014);
       } else if (styleId === 'announce') {
@@ -514,11 +509,7 @@ export const PosterStudio: React.FC<Props> = ({ isCleanMode, onExitCleanMode, sh
         paintField();
         drawMeta(eyebrow || DEFAULTS.eyebrow, W / 2, H * 0.16, 'center', W * 0.014);
         const m = lockupMetrics(mark);
-        ctx.font = `650 ${Math.round(m.aiSize)}px "Plus Jakarta Sans", sans-serif`;
-        ctx.letterSpacing = `${m.aiSize * -0.045}px`;
-        const aiW = Math.max(ctx.measureText('AI').width, m.aiSize * 0.92);
-        ctx.letterSpacing = '0px';
-        const lockW = mark + m.gap + m.wordWidth + m.gap + aiW;
+        const lockW = mark + m.gap + m.wordWidth + m.gap + m.aiAdvance;
         const y1 = H * 0.3;
         drawLockup((W - lockW) / 2, y1);
         ctx.fillStyle = tone.line;
@@ -544,11 +535,7 @@ export const PosterStudio: React.FC<Props> = ({ isCleanMode, onExitCleanMode, sh
         paintField();
         drawMeta(eyebrow || DEFAULTS.eyebrow, W / 2, H * 0.22, 'center', W * 0.014);
         const m = lockupMetrics(mark);
-        ctx.font = `650 ${Math.round(m.aiSize)}px "Plus Jakarta Sans", sans-serif`;
-        ctx.letterSpacing = `${m.aiSize * -0.045}px`;
-        const aiW = Math.max(ctx.measureText('AI').width, m.aiSize * 0.92);
-        ctx.letterSpacing = '0px';
-        const rowW = mark + m.gap + m.wordWidth + m.gap + aiW + mark * 0.76 + mark * spec.ratio;
+        const rowW = mark + m.gap + m.wordWidth + m.gap + m.aiAdvance + mark * 0.76 + mark * spec.ratio;
         const y = H * 0.4;
         drawCollabRow((W - rowW) / 2, y);
         ctx.fillStyle = ink;

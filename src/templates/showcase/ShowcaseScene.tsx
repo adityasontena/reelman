@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { STAGE_LOOKS, type StageLook } from './looks';
 import type { PhaseKind } from './timeline';
 
@@ -15,6 +16,8 @@ interface Props {
   spinRef: React.MutableRefObject<number>;
   modelOpacityRef: React.MutableRefObject<number>;
   urlsRef: React.MutableRefObject<(string | null)[]>;
+  /** Per-slot yaw in degrees — how the model faces the camera at spin 0. */
+  facingRef: React.MutableRefObject<number[]>;
   lookRef: React.MutableRefObject<StageLook>;
   /** When set, the WebGL buffer matches this size for a sharp 4K capture. */
   captureSizeRef?: React.MutableRefObject<CaptureSize | null>;
@@ -47,8 +50,63 @@ function makeFloorTexture(stops: StageLook['floor']): THREE.CanvasTexture {
   return tex;
 }
 
-function placeModel(source: THREE.Object3D, height: number, x: number, z: number): THREE.Group {
-  const clone = source.clone(true);
+interface ModelSize {
+  height: number;
+  /** Half the larger ground-plane axis — used for collision spacing. */
+  footprint: number;
+}
+
+function measureModel(source: THREE.Object3D): ModelSize {
+  const box = new THREE.Box3().setFromObject(source);
+  const size = new THREE.Vector3();
+  box.getSize(size);
+  const height = Math.max(size.y, 0.001);
+  const footprint = Math.max(size.x, size.z, 0.001) * 0.5;
+  return { height, footprint };
+}
+
+/**
+ * Per-count lineup: figure height, gap between footprints, and the max
+ * ground half-span that still fits a 9:16 crop at the matching camera.
+ */
+function groupRecipe(n: number) {
+  if (n <= 1) return { height: 1.18, gap: 0, halfWidth: 0.85, camY: 0.72, camZ: 5.4, lookY: 0.66 };
+  if (n === 2) return { height: 1.02, gap: 0.32, halfWidth: 1.45, camY: 1.08, camZ: 6.45, lookY: 0.34 };
+  if (n === 3) return { height: 0.92, gap: 0.28, halfWidth: 1.55, camY: 1.2, camZ: 6.85, lookY: 0.32 };
+  if (n === 4) return { height: 0.86, gap: 0.24, halfWidth: 1.65, camY: 1.34, camZ: 7.15, lookY: 0.3 };
+  return { height: 0.78, gap: 0.22, halfWidth: 1.75, camY: 1.48, camZ: 7.45, lookY: 0.28 };
+}
+
+/** Angles on XZ. Two models sit left/right; 3+ fan with one nearest the camera. */
+function groupAngles(n: number): number[] {
+  if (n <= 1) return [0];
+  if (n === 2) return [Math.PI, 0];
+  // +π/2 is +Z (toward the camera). Even spacing around the ring from there.
+  return Array.from({ length: n }, (_, i) => (i / n) * Math.PI * 2 + Math.PI / 2);
+}
+
+/** Smallest ring radius so scaled footprints do not collide. */
+function ringRadius(footprints: number[], gap: number): number {
+  const n = footprints.length;
+  if (n <= 1) return 0;
+  if (n === 2) {
+    const needed = (footprints[0] + footprints[1] + gap) * 0.5;
+    return Math.max(needed, 0.58);
+  }
+  const chord = 2 * Math.sin(Math.PI / n);
+  let radius = 0;
+  for (let i = 0; i < n; i++) {
+    const need = (footprints[i] + footprints[(i + 1) % n] + gap) / chord;
+    if (need > radius) radius = need;
+  }
+  // Keep a readable ring even when footprints are small, so spin does not stack figures.
+  const floor = n === 3 ? 0.88 : n === 4 ? 0.98 : 1.08;
+  return Math.max(radius, floor);
+}
+
+function placeModel(source: THREE.Object3D, height: number, x: number, z: number, facingDeg = 0): THREE.Group {
+  // SkeletonUtils keeps SkinnedMesh binds intact — Object3D.clone explodes hands/limbs.
+  const clone = cloneSkinned(source);
   clone.traverse((child) => {
     const mesh = child as THREE.Mesh;
     if (!mesh.isMesh) return;
@@ -71,20 +129,23 @@ function placeModel(source: THREE.Object3D, height: number, x: number, z: number
   holder.scale.setScalar(scale);
   holder.add(clone);
   holder.position.set(x, 0, z);
-  holder.rotation.y = Math.atan2(x, z) * 0.15;
+  // User facing + slight outward yaw so ring faces still read toward the camera.
+  const outward = (x !== 0 || z !== 0) ? Math.atan2(x, z) * 0.18 : 0;
+  holder.rotation.y = THREE.MathUtils.degToRad(facingDeg) + outward;
   return holder;
 }
 
-function disposePlaced(group: THREE.Object3D) {
-  group.traverse((child) => {
-    const mesh = child as THREE.Mesh;
-    if (!mesh.isMesh) return;
-    mesh.geometry?.dispose();
-  });
+/**
+ * Placed holders are Object3D.clone()s of cached GLTFs, so they share
+ * geometry + materials with the cache. Never dispose those here — only
+ * detach. Cache teardown on unmount owns real GPU cleanup.
+ */
+function clearGroup(group: THREE.Object3D) {
+  while (group.children.length) group.remove(group.children[0]);
 }
 
 export const ShowcaseScene: React.FC<Props> = ({
-  phaseRef, indexRef, spinRef, modelOpacityRef, urlsRef, lookRef, captureSizeRef, onCanvasReady, onReady,
+  phaseRef, indexRef, spinRef, modelOpacityRef, urlsRef, facingRef, lookRef, captureSizeRef, onCanvasReady, onReady,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -124,18 +185,18 @@ export const ShowcaseScene: React.FC<Props> = ({
 
     const ambient = new THREE.AmbientLight(0xffffff, 0.72);
     scene.add(ambient);
-    const key = new THREE.DirectionalLight(0xfff7ee, 2.35);
-    key.position.set(2.6, 5.2, 3.4);
-    key.castShadow = true;
-    key.shadow.mapSize.set(2048, 2048);
-    key.shadow.camera.near = 0.2;
-    key.shadow.camera.far = 18;
-    key.shadow.camera.left = -4;
-    key.shadow.camera.right = 4;
-    key.shadow.camera.top = 4;
-    key.shadow.camera.bottom = -4;
-    key.shadow.bias = -0.0004;
-    scene.add(key);
+    const keyLight = new THREE.DirectionalLight(0xfff7ee, 2.35);
+    keyLight.position.set(2.6, 5.2, 3.4);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.camera.near = 0.2;
+    keyLight.shadow.camera.far = 18;
+    keyLight.shadow.camera.left = -4;
+    keyLight.shadow.camera.right = 4;
+    keyLight.shadow.camera.top = 4;
+    keyLight.shadow.camera.bottom = -4;
+    keyLight.shadow.bias = -0.0004;
+    scene.add(keyLight);
     const fill = new THREE.DirectionalLight(0xd5dbe8, 0.85);
     fill.position.set(-3.2, 2.2, 2.4);
     scene.add(fill);
@@ -169,8 +230,12 @@ export const ShowcaseScene: React.FC<Props> = ({
     const camPos = new THREE.Vector3(0, 0.72, 5.4);
     const camLook = new THREE.Vector3(0, 0.66, 0);
     const lookTarget = new THREE.Vector3();
-    const goalPos = new THREE.Vector3();
-    const goalLook = new THREE.Vector3();
+    const goalPos = new THREE.Vector3(0, 0.72, 5.4);
+    const goalLook = new THREE.Vector3(0, 0.66, 0);
+    let frameCamY = 0.72;
+    let frameCamZ = 5.4;
+    let frameLookY = 0.66;
+    let framePull = 0.18;
 
     async function getModel(url: string): Promise<THREE.Group> {
       const cached = cache.get(url);
@@ -197,8 +262,10 @@ export const ShowcaseScene: React.FC<Props> = ({
       const phase = phaseRef.current;
       const index = indexRef.current;
       const urls = urlsRef.current;
-      const key = `${phase}:${index}:${urls.join('|')}`;
-      if (key === appliedKey) return;
+      const facing = facingRef.current;
+      const lookKind = lookRef.current?.kind ?? 'studio';
+      const layoutKey = `${phase}:${index}:${lookKind}:${urls.join('|')}:${facing.join(',')}`;
+      if (layoutKey === appliedKey) return;
       const gen = ++layoutGen;
 
       const wanted = (phase === 'group' ? urls : [urls[index] ?? null]).filter((u): u is string => !!u);
@@ -218,32 +285,94 @@ export const ShowcaseScene: React.FC<Props> = ({
       const next = new THREE.Group();
       const outdoor = lookRef.current?.kind === 'outdoor';
       if (phase === 'group') {
-        const radius = 0.78;
-        urls.forEach((url, i) => {
-          if (!url) return;
-          const source = cache.get(url);
-          if (!source) return;
-          const angle = (i / Math.max(urls.length, 1)) * Math.PI * 2 - Math.PI / 2;
-          next.add(placeModel(source, 0.92, Math.cos(angle) * radius, Math.sin(angle) * radius));
+        const placed = urls
+          .map((url, i) => ({ source: url ? cache.get(url) : undefined, facing: facing[i] ?? 0, i }))
+          .filter((row): row is { source: THREE.Group; facing: number; i: number } => !!row.source);
+        const sources = placed.map((row) => row.source);
+        const n = Math.max(sources.length, 1);
+        const recipe = groupRecipe(n);
+        const sizes = sources.map((source) => measureModel(source));
+        const angles = groupAngles(n);
+
+        // Fit the ring into the portrait half-width so figures stay inside 9:16.
+        let height = recipe.height;
+        let footprints = sizes.map((size) => size.footprint * (height / size.height));
+        let radius = ringRadius(footprints, recipe.gap);
+        let extent = Math.max(0.55, ...footprints.map((foot) => radius + foot));
+        const fit = Math.min(1, recipe.halfWidth / Math.max(extent, 0.001));
+        if (fit < 0.999) {
+          height *= fit;
+          footprints = sizes.map((size) => size.footprint * (height / size.height));
+          radius = ringRadius(footprints, recipe.gap * fit);
+          extent = Math.max(0.55, ...footprints.map((foot) => radius + foot));
+        }
+
+        // Flatten Z so spin never swings a figure into the lens on a 9:16 crop.
+        const radiusX = radius;
+        const radiusZ = n <= 2 ? 0 : radius * (n === 3 ? 0.42 : n === 4 ? 0.48 : 0.52);
+        placed.forEach((row, i) => {
+          next.add(placeModel(
+            row.source,
+            height,
+            Math.cos(angles[i]) * radiusX,
+            Math.sin(angles[i]) * radiusZ,
+            row.facing,
+          ));
         });
-        deck.scale.setScalar(outdoor ? 2.05 : 1.7);
+
+        const deckPad = outdoor ? 0.42 : 0.32;
+        const spanX = Math.max(0.55, ...footprints.map((foot, i) => Math.abs(Math.cos(angles[i]) * radiusX) + foot));
+        const spanZ = Math.max(0.4, ...footprints.map((foot, i) => Math.abs(Math.sin(angles[i]) * radiusZ) + foot));
+        extent = Math.max(spanX, spanZ);
+        deck.scale.setScalar((extent + deckPad) / 1.25);
+
+        // Keep full figures on screen: room under the feet, space under the card.
+        const grow = Math.max(0, spanX - 0.95);
+        frameCamY = recipe.camY + grow * 0.18;
+        frameCamZ = recipe.camZ + grow * 0.55 + spanZ * 0.35;
+        frameLookY = Math.min(recipe.lookY, height * 0.42);
+        framePull = n <= 1 ? 0.18 : 0.2;
+        keyLight.shadow.camera.left = -(extent + 1.2);
+        keyLight.shadow.camera.right = extent + 1.2;
+        keyLight.shadow.camera.top = extent + 1.2;
+        keyLight.shadow.camera.bottom = -(extent + 1.2);
+        keyLight.shadow.camera.updateProjectionMatrix();
       } else {
         const url = urls[index] ?? null;
         const source = url ? cache.get(url) : undefined;
-        if (source) next.add(placeModel(source, 1.22, 0, 0));
-        deck.scale.setScalar(outdoor ? 1.35 : 1);
+        if (source) {
+          const size = measureModel(source);
+          // Keep tall/wide solos framed: slightly shorter if the figure is very wide.
+          const wide = size.footprint / size.height;
+          const soloHeight = wide > 0.55 ? 1.12 : 1.22;
+          next.add(placeModel(source, soloHeight, 0, 0, facing[index] ?? 0));
+          const ground = size.footprint * (soloHeight / size.height);
+          deck.scale.setScalar(outdoor ? Math.max(1.35, (ground + 0.55) / 1.25) : Math.max(1, (ground + 0.45) / 1.25));
+        } else {
+          deck.scale.setScalar(outdoor ? 1.35 : 1);
+        }
+        frameCamY = 0.72;
+        frameCamZ = 5.4;
+        frameLookY = 0.66;
+        framePull = 0.18;
+        keyLight.shadow.camera.left = -4;
+        keyLight.shadow.camera.right = 4;
+        keyLight.shadow.camera.top = 4;
+        keyLight.shadow.camera.bottom = -4;
+        keyLight.shadow.camera.updateProjectionMatrix();
       }
 
-      while (pivot.children.length) {
-        const child = pivot.children[0];
-        pivot.remove(child);
-        disposePlaced(child);
-      }
+      clearGroup(pivot);
       while (next.children.length) pivot.add(next.children[0]);
       pivot.visible = true;
       pivot.scale.setScalar(1);
       pivot.rotation.y = spinRef.current;
-      appliedKey = key;
+      // Snap framing on layout so scrubbing to group/solo does not lag into a clipped crop.
+      if (!captureSizeRef?.current) {
+        camPos.set(0, frameCamY, frameCamZ);
+        camLook.set(0, frameLookY, 0);
+      }
+      appliedKey = layoutKey;
       setFailed(false);
       onReadyRef.current?.(true);
     }
@@ -292,8 +421,8 @@ export const ShowcaseScene: React.FC<Props> = ({
       deckMat.color.set(look.deck);
       floor.scale.setScalar(look.kind === 'outdoor' ? 2.8 : 1);
       ambient.intensity = look.ambient;
-      key.intensity = look.key;
-      key.color.set(look.keyColor);
+      keyLight.intensity = look.key;
+      keyLight.color.set(look.keyColor);
       rim.color.set(look.rim);
     };
     applyLook();
@@ -303,15 +432,14 @@ export const ShowcaseScene: React.FC<Props> = ({
       fitRenderer();
       applyLook();
       const phase = phaseRef.current;
-      const grouped = phase === 'group';
-      // Centered portrait framing. The figure is fully on screen, under the
-      // reference card, with even space at the sides for a phone.
-      goalPos.set(0, grouped ? 1.55 : 0.72, grouped ? 6.1 : 5.4);
-      goalLook.set(0, grouped ? 0.4 : 0.66, 0);
-      goalPos.z -= (spinRef.current / (Math.PI * 2)) * (grouped ? 0.22 : 0.18);
+      // Framing comes from the last layout: count + model footprints.
+      goalPos.set(0, frameCamY, frameCamZ);
+      goalLook.set(0, frameLookY, 0);
+      goalPos.z -= (spinRef.current / (Math.PI * 2)) * framePull;
 
       const capturing = Boolean(captureSizeRef?.current);
-      const ease = capturing ? 0.12 : 0.06;
+      // Snap framing while exporting so the 4K reel matches the composed shot.
+      const ease = capturing ? 1 : 0.06;
       camPos.lerp(goalPos, ease);
       camLook.lerp(goalLook, ease);
       camera.position.copy(camPos);
@@ -324,7 +452,7 @@ export const ShowcaseScene: React.FC<Props> = ({
       floor.visible = phase !== 'outro';
 
       if (phase !== 'outro') {
-        const layoutKey = `${phase}:${indexRef.current}:${urlsRef.current.join('|')}`;
+        const layoutKey = `${phase}:${indexRef.current}:${lookRef.current?.kind ?? 'studio'}:${urlsRef.current.join('|')}:${facingRef.current.join(',')}`;
         if (layoutKey !== appliedKey) void layout();
       }
       renderer.render(scene, camera);
@@ -353,7 +481,7 @@ export const ShowcaseScene: React.FC<Props> = ({
       });
       renderer.dispose();
     };
-  }, [phaseRef, indexRef, spinRef, modelOpacityRef, urlsRef, lookRef, captureSizeRef]);
+  }, [phaseRef, indexRef, spinRef, modelOpacityRef, urlsRef, facingRef, lookRef, captureSizeRef]);
 
   return (
     <div ref={containerRef} className="absolute inset-0">
