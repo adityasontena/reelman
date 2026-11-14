@@ -8,10 +8,14 @@ export interface ShowcaseSlot {
   modelUrl: string;
   modelName: string;
   stageId: StageId;
+  /** Yaw in degrees — how the model faces the camera at spin 0. */
+  facingDeg: number;
 }
 
 interface Props {
   slots: ShowcaseSlot[];
+  slotCount: number;
+  maxSlotCount: number;
   musicName: string | null;
   musicVolume: number;
   soloDuration: number;
@@ -27,6 +31,7 @@ interface Props {
   outroId: OutroId;
   motionId: EndMotionId;
   imageId: ImageId;
+  onSlotCount: (count: number) => void;
   onPickImage: (index: number) => void;
   onPickModel: (index: number) => void;
   onPickMusic: () => void;
@@ -43,6 +48,7 @@ interface Props {
   onClearOutroImage: () => void;
   onStage: (id: StageId) => void;
   onSlotStage: (index: number, id: StageId) => void;
+  onSlotFacing: (index: number, deg: number) => void;
   onFocusSlot: (index: number) => void;
   activeIndex: number;
   onOutroStyle: (id: OutroId) => void;
@@ -123,13 +129,13 @@ function Field({
 }
 
 export const AssetDock: React.FC<Props> = ({
-  slots, musicName, musicVolume,
+  slots, slotCount, maxSlotCount, musicName, musicVolume,
   soloDuration, groupDuration, outroDuration, rotationSpeed,
   cardLabel, outroTitle, outroSubtitle, outroImageUrl, outroImageName, stageId, outroId, motionId, imageId,
-  onPickImage, onPickModel, onPickMusic, onClearMusic, onVolume,
+  onSlotCount, onPickImage, onPickModel, onPickMusic, onClearMusic, onVolume,
   onSolo, onGroup, onOutro, onRotationSpeed, onCardLabel, onOutroTitle, onOutroSubtitle,
   onPickOutroImage, onClearOutroImage,
-  onStage, onSlotStage, onFocusSlot, activeIndex, onOutroStyle, onMotion, onImageStyle, onReset,
+  onStage, onSlotStage, onSlotFacing, onFocusSlot, activeIndex, onOutroStyle, onMotion, onImageStyle, onReset,
 }) => {
   return (
     <aside className="flex h-full min-h-0 w-[420px] min-w-[340px] shrink-0 flex-col overflow-y-auto border-r border-neutral-200 bg-white dark:border-neutral-800 dark:bg-[#0c0d12]">
@@ -147,6 +153,32 @@ export const AssetDock: React.FC<Props> = ({
             Reset
           </button>
         </div>
+
+        <section className="flex flex-col gap-2">
+          <span className="text-[14px] font-semibold text-neutral-800 dark:text-neutral-100">Models in reel</span>
+          <p className="text-[13px] text-neutral-500">How many image + GLB pairs to use</p>
+          <div className="grid grid-cols-5 gap-2">
+            {Array.from({ length: maxSlotCount }, (_, i) => {
+              const count = i + 1;
+              const selected = count === slotCount;
+              return (
+                <button
+                  key={count}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => onSlotCount(count)}
+                  className={`h-11 rounded-xl text-[14px] font-semibold tabular-nums ${
+                    selected
+                      ? 'bg-neutral-900 text-white dark:bg-white dark:text-neutral-900'
+                      : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800'
+                  }`}
+                >
+                  {count}
+                </button>
+              );
+            })}
+          </div>
+        </section>
 
         <div className="flex flex-col gap-3">
           {slots.map((slot, i) => (
@@ -228,6 +260,44 @@ export const AssetDock: React.FC<Props> = ({
                     </optgroup>
                   </select>
                 </label>
+                <div className="mt-1 flex flex-col gap-1.5" onClick={(e) => e.stopPropagation()}>
+                  <span className="flex items-center justify-between text-[12px] font-medium text-neutral-600 dark:text-neutral-300">
+                    Facing
+                    <span className="font-mono text-[12px] font-normal text-neutral-500">{Math.round(slot.facingDeg)}°</span>
+                  </span>
+                  <div className="flex gap-1">
+                    {([
+                      ['Front', 0],
+                      ['Left', 90],
+                      ['Back', 180],
+                      ['Right', 270],
+                    ] as const).map(([label, deg]) => (
+                      <button
+                        key={label}
+                        type="button"
+                        onClick={() => onSlotFacing(i, deg)}
+                        aria-pressed={Math.round(slot.facingDeg) === deg}
+                        className={`h-7 flex-1 rounded-md border text-[11px] font-medium ${
+                          Math.round(slot.facingDeg) === deg
+                            ? 'border-neutral-900 bg-neutral-900 text-white dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-900'
+                            : 'border-neutral-200 text-neutral-600 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-900'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  <input
+                    className="studio-range"
+                    type="range"
+                    min={0}
+                    max={360}
+                    step={1}
+                    value={((slot.facingDeg % 360) + 360) % 360}
+                    onChange={(e) => onSlotFacing(i, parseFloat(e.target.value))}
+                    aria-label={`Facing direction for model ${i + 1}`}
+                  />
+                </div>
               </div>
             </div>
           ))}

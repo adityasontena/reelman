@@ -1,5 +1,6 @@
+import { Muxer, ArrayBufferTarget } from 'mp4-muxer';
 import { imageLook, outroLook, stageLook, type ImageId, type OutroId, type OutroLook, type StageId } from './looks';
-import { lockupMetrics } from './lockup';
+import { LOCKUP_AI, lockupMetrics } from './lockup';
 import { DEFAULT_END_MOTION, lockupMotion, type EndMotionId, type PartPose } from './motion';
 import { STAGE } from './manifest';
 import type { TimelineFrame } from './timeline';
@@ -20,9 +21,13 @@ export interface ShowcaseSnapshot {
 interface RecordOpts {
   threeCanvas: HTMLCanvasElement;
   duration: number;
-  audioStream?: MediaStream | null;
+  /** Music file URL — decoded offline so export audio never seeks/stutters. */
+  musicUrl?: string | null;
+  musicVolume?: number;
   getSnapshot: () => ShowcaseSnapshot;
   onBegin: () => void;
+  /** Pin the studio clock to this exact reel time before each encoded frame. */
+  onFrameTime?: (time: number) => void;
   onProgress?: (remaining: number) => void;
 }
 
@@ -94,16 +99,49 @@ function contain(
   ctx.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
 }
 
-export async function recordShowcase(opts: RecordOpts): Promise<void> {
-  const { threeCanvas, duration, audioStream, getSnapshot, onBegin, onProgress } = opts;
-  const W = 2160;
-  const H = 3840;
+function waitFrame(): Promise<void> {
+  return new Promise((resolve) => requestAnimationFrame(() => resolve()));
+}
 
-  const [mark, wordDark, wordLight] = await Promise.all([
+async function waitForBuffer(canvas: HTMLCanvasElement, w: number, h: number) {
+  for (let i = 0; i < 120; i += 1) {
+    if (canvas.width === w && canvas.height === h) return;
+    await waitFrame();
+  }
+  throw new Error('The stage did not reach export resolution');
+}
+
+function triggerDownload(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.rel = 'noopener';
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  window.setTimeout(() => {
+    a.remove();
+    URL.revokeObjectURL(url);
+  }, 60_000);
+}
+
+/** True 4K vertical reel — 9:16 only (not landscape / “full” 16:9). */
+export const REEL_4K = { w: 2160, h: 3840 } as const;
+
+export async function recordShowcase(opts: RecordOpts): Promise<void> {
+  const { threeCanvas, duration, musicUrl, musicVolume = 1, getSnapshot, onBegin, onFrameTime, onProgress } = opts;
+  const W = REEL_4K.w;
+  const H = REEL_4K.h;
+
+  const [mark, wordDark, wordLight, musicBuffer] = await Promise.all([
     loadImage('/logo/hyd01-mark.png'),
     loadImage('/logo/hydsvgblack.svg'),
     loadImage('/logo/hydsvg.svg'),
+    musicUrl ? decodeMusic(musicUrl) : Promise.resolve(null),
   ]);
+
+  await waitForBuffer(threeCanvas, W, H);
 
   const composite = document.createElement('canvas');
   composite.width = W;
@@ -114,46 +152,9 @@ export async function recordShowcase(opts: RecordOpts): Promise<void> {
   let motionId: EndMotionId = DEFAULT_END_MOTION;
   let motionLocal = 0;
 
-  const FPS = 60;
-  const BITRATE = 96_000_000;
-  const videoStream = composite.captureStream(FPS);
-  const [videoTrack] = videoStream.getVideoTracks();
-  if (videoTrack?.contentHint !== undefined) videoTrack.contentHint = 'motion';
-  try {
-    await videoTrack?.applyConstraints?.({ frameRate: FPS });
-  } catch {
-    /* browser may ignore frameRate hints */
-  }
-  const tracks = [
-    ...videoStream.getVideoTracks(),
-    ...(audioStream ? audioStream.getAudioTracks() : []),
-  ];
-  const mixed = new MediaStream(tracks);
-  const candidates = audioStream
-    ? ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']
-    : ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'];
-  const mime = candidates.find((c) => MediaRecorder.isTypeSupported(c)) ?? '';
-  const recorder = mime
-    ? new MediaRecorder(mixed, { mimeType: mime, videoBitsPerSecond: BITRATE, bitsPerSecond: BITRATE })
-    : new MediaRecorder(mixed, { videoBitsPerSecond: BITRATE, bitsPerSecond: BITRATE });
-
-  const chunks: BlobPart[] = [];
-  const stopped = new Promise<void>((resolve, reject) => {
-    recorder.ondataavailable = (e) => { if (e.data?.size) chunks.push(e.data); };
-    recorder.onerror = () => reject(new Error('Recording failed'));
-    recorder.onstop = () => {
-      const type = mime || 'video/webm';
-      const blob = new Blob(chunks, { type });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `hydrilla-showcase-${Date.now()}.${type.includes('mp4') ? 'mp4' : 'webm'}`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      resolve();
-    };
-  });
+  // 4K reel → H.264 MP4 for YouTube / Instagram direct upload.
+  const FPS = 30;
+  const BITRATE = 40_000_000;
 
   function paintFill(fill: string | [string, string], x: number, y: number, w: number, h: number) {
     if (Array.isArray(fill)) {
@@ -238,12 +239,9 @@ export async function recordShowcase(opts: RecordOpts): Promise<void> {
     const m = lockupMetrics(markH);
     const word = tone === 'dark' ? wordDark : wordLight;
     const pose = lockupMotion(motionId, motionLocal);
-    ctx.font = `650 ${Math.round(m.aiSize)}px "Plus Jakarta Sans", sans-serif`;
-    ctx.letterSpacing = `${m.aiSize * -0.045}px`;
-    const aiW = Math.max(ctx.measureText('AI').width, m.aiSize * 0.92);
-    ctx.letterSpacing = '0px';
+    // Same metrics as BrandLockup — preview and export stay locked.
     const wordX = x + markH + m.gap;
-    const wordW = m.wordWidth + m.gap + aiW;
+    const wordW = m.wordWidth + m.gap + m.aiAdvance;
     paintPart(pose.mark, x, y, markH, markH, markH, () => {
       if (!mark) return;
       ctx.save();
@@ -253,15 +251,27 @@ export async function recordShowcase(opts: RecordOpts): Promise<void> {
     });
     paintPart(pose.word, wordX, y, wordW, markH, markH, () => {
       if (word) ctx.drawImage(word, wordX, y + m.wordTop, m.wordWidth, m.wordHeight);
-      ctx.font = `650 ${Math.round(m.aiSize)}px "Plus Jakarta Sans", sans-serif`;
+      ctx.font = `${LOCKUP_AI.weight} ${Math.round(m.aiSize)}px "Plus Jakarta Sans", sans-serif`;
       ctx.fillStyle = tone === 'dark' ? '#111113' : '#f4f4f5';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'alphabetic';
-      ctx.letterSpacing = `${m.aiSize * -0.045}px`;
+      ctx.letterSpacing = `${m.aiSize * LOCKUP_AI.trackingEm}px`;
       ctx.fillText('AI', wordX + m.wordWidth + m.gap, y + m.baselineY);
       ctx.letterSpacing = '0px';
     });
     return markH + m.gap + wordW;
+  }
+
+  function fillAligned(text: string, cx: number, y: number, align: 'center' | 'left') {
+    if (align === 'left') {
+      ctx.textAlign = 'left';
+      ctx.fillText(text, cx, y);
+      return;
+    }
+    // Draw left-aligned from a measured midpoint so letter-spacing cannot drift the optical center.
+    ctx.textAlign = 'left';
+    const w = ctx.measureText(text).width;
+    ctx.fillText(text, cx - w / 2, y);
   }
 
   function drawCopy(
@@ -274,26 +284,34 @@ export async function recordShowcase(opts: RecordOpts): Promise<void> {
     align: 'center' | 'left',
     titleSize: number,
   ): number {
-    ctx.textAlign = align;
+    const hasTitle = title.trim().length > 0;
+    const hasSubtitle = subtitle.trim().length > 0;
     ctx.textBaseline = 'top';
-    ctx.fillStyle = look.ink;
-    ctx.font = `${look.weight ?? 600} ${Math.round(titleSize)}px "Plus Jakarta Sans", sans-serif`;
-    ctx.letterSpacing = `${titleSize * -0.035}px`;
-    const lines = wrapLines(ctx, title, maxWidth);
-    lines.forEach((line, i) => {
-      ctx.fillText(line, cx, y + i * titleSize * 1.18);
-    });
-    ctx.letterSpacing = '0px';
-    const subY = y + lines.length * titleSize * 1.18 + W * 0.034;
+    let cursor = y;
+    if (hasTitle) {
+      ctx.fillStyle = look.ink;
+      ctx.font = `${look.weight ?? 600} ${Math.round(titleSize)}px "Plus Jakarta Sans", sans-serif`;
+      ctx.letterSpacing = `${titleSize * -0.035}px`;
+      const lines = wrapLines(ctx, title, maxWidth);
+      lines.forEach((line, i) => {
+        fillAligned(line, cx, y + i * titleSize * 1.18, align);
+      });
+      ctx.letterSpacing = '0px';
+      cursor = y + lines.length * titleSize * 1.18;
+    }
+    if (!hasSubtitle) return Math.max(0, cursor - y);
+    const subY = cursor + (hasTitle ? W * 0.034 : 0);
     const subSize = W * 0.032;
     ctx.fillStyle = look.muted;
     ctx.font = `500 ${Math.round(subSize)}px "Plus Jakarta Sans", sans-serif`;
     if (look.track) {
       ctx.letterSpacing = `${subSize * 0.16}px`;
-      ctx.fillText(subtitle.toUpperCase(), cx, subY);
+      fillAligned(subtitle.toUpperCase(), cx, subY, align);
       ctx.letterSpacing = '0px';
     } else {
-      ctx.fillText(subtitle, cx, subY);
+      ctx.letterSpacing = `${subSize * 0.01}px`;
+      fillAligned(subtitle, cx, subY, align);
+      ctx.letterSpacing = '0px';
     }
     return subY + subSize - y;
   }
@@ -560,9 +578,14 @@ export async function recordShowcase(opts: RecordOpts): Promise<void> {
     }
     ctx.fillRect(0, 0, W, H);
     if (snap.frame.phase !== 'outro') {
+      // Source buffer is already 2160×3840 — draw 1:1 so the file stays pure 9:16 reel.
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(threeCanvas, 0, 0, W, H);
+      if (threeCanvas.width === W && threeCanvas.height === H) {
+        ctx.drawImage(threeCanvas, 0, 0);
+      } else {
+        ctx.drawImage(threeCanvas, 0, 0, W, H);
+      }
     }
     if (snap.frame.phase === 'solo') {
       drawCard(snap.image, snap.cardLabel, snap.imageId, snap.frame.cardOpacity);
@@ -572,44 +595,236 @@ export async function recordShowcase(opts: RecordOpts): Promise<void> {
     }
   }
 
-  /** Warm a few 4K frames at the opening pose before playback and encode start. */
-  for (let i = 0; i < 4; i += 1) {
-    draw();
-    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  if (typeof VideoEncoder === 'undefined') {
+    throw new Error('This browser cannot export MP4. Use Chrome or Edge.');
   }
-  onBegin();
-  recorder.start(100);
-  const started = performance.now();
-  let raf = 0;
-  let lastTick = Math.ceil(duration);
-  let frameIndex = 0;
-  const totalFrames = Math.ceil(duration * FPS);
-  const frameMs = 1000 / FPS;
 
-  await new Promise<void>((resolve) => {
-    const loop = (now: number) => {
-      const target = started + frameIndex * frameMs;
-      if (now + 0.5 >= target) {
-        draw();
-        frameIndex += 1;
-        const elapsed = (now - started) / 1000;
-        const remaining = Math.max(0, Math.ceil(duration - elapsed));
-        if (remaining !== lastTick) {
-          lastTick = remaining;
-          onProgress?.(remaining);
+  const videoConfig = await pickAvcConfig(W, H, BITRATE, FPS);
+  const audioCfg = musicBuffer ? await pickAacConfig(musicBuffer.sampleRate, musicBuffer.numberOfChannels) : null;
+
+  const muxer = new Muxer({
+    target: new ArrayBufferTarget(),
+    video: {
+      codec: 'avc',
+      width: W,
+      height: H,
+    },
+    ...(audioCfg
+      ? {
+          audio: {
+            codec: 'aac' as const,
+            numberOfChannels: audioCfg.numberOfChannels!,
+            sampleRate: audioCfg.sampleRate!,
+          },
         }
-      }
-      if (frameIndex < totalFrames) {
-        raf = requestAnimationFrame(loop);
-      } else {
-        resolve();
-      }
-    };
-    raf = requestAnimationFrame(loop);
+      : {}),
+    fastStart: 'in-memory',
+    firstTimestampBehavior: 'offset',
   });
 
-  cancelAnimationFrame(raf);
-  draw();
-  if (recorder.state === 'recording') recorder.stop();
-  await stopped;
+  let encodeError: Error | null = null;
+  const videoEncoder = new VideoEncoder({
+    output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
+    error: (err) => { encodeError = err instanceof Error ? err : new Error(String(err)); },
+  });
+  videoEncoder.configure(videoConfig);
+
+  onBegin();
+  onFrameTime?.(0);
+  // Let WebGL settle on the opening pose before the first keyframe.
+  for (let i = 0; i < 6; i += 1) {
+    await waitFrame();
+    draw();
+  }
+
+  const totalFrames = Math.max(1, Math.ceil(duration * FPS));
+  const frameDurationUs = frameDurationUsSafe(FPS);
+  let lastTick = Math.ceil(duration);
+
+  for (let frameIndex = 0; frameIndex < totalFrames; frameIndex += 1) {
+    if (encodeError) throw encodeError;
+
+    // Deterministic time — never tied to encode lag, so the first second stays smooth.
+    const time = frameIndex / FPS;
+    onFrameTime?.(time);
+    await waitFrame();
+    draw();
+
+    const frame = new VideoFrame(composite, {
+      timestamp: frameIndex * frameDurationUs,
+      duration: frameDurationUs,
+    });
+    // Keyframe every ~2s; first frame always keyed.
+    videoEncoder.encode(frame, { keyFrame: frameIndex === 0 || frameIndex % (FPS * 2) === 0 });
+    frame.close();
+
+    while (videoEncoder.encodeQueueSize > 4) {
+      await waitFrame();
+    }
+
+    const remaining = Math.max(0, Math.ceil(duration - (frameIndex + 1) / FPS));
+    if (remaining !== lastTick) {
+      lastTick = remaining;
+      onProgress?.(remaining);
+    }
+  }
+
+  await videoEncoder.flush();
+  videoEncoder.close();
+
+  // Mux music from the decoded file — continuous PCM, no live seeking.
+  if (musicBuffer && audioCfg && typeof AudioEncoder !== 'undefined') {
+    await encodeMusicTrack(muxer, musicBuffer, duration, Math.min(1, Math.max(0, musicVolume)), audioCfg);
+  }
+
+  muxer.finalize();
+
+  const buffer = (muxer.target as ArrayBufferTarget).buffer;
+  const blob = new Blob([buffer], { type: 'video/mp4' });
+  if (blob.size < 32_000) {
+    throw new Error('Export produced an empty video. Try Export again.');
+  }
+  triggerDownload(blob, `hydrilla-reel-4k-2160x3840-${Date.now()}.mp4`);
+}
+
+function frameDurationUsSafe(fps: number): number {
+  return Math.round(1_000_000 / fps);
+}
+
+async function pickAvcConfig(
+  width: number,
+  height: number,
+  bitrate: number,
+  fps: number,
+): Promise<VideoEncoderConfig> {
+  const codecs = [
+    'avc1.640033', // High@L5.1 — 4K
+    'avc1.640032', // High@L5.0
+    'avc1.64002a', // High@L4.2
+    'avc1.640028', // High@L4.0
+    'avc1.4d4028', // Main@L4.0
+    'avc1.42E01E', // Baseline
+  ];
+  for (const codec of codecs) {
+    const config: VideoEncoderConfig = {
+      codec,
+      width,
+      height,
+      bitrate,
+      framerate: fps,
+      avc: { format: 'avc' },
+      bitrateMode: 'variable',
+      latencyMode: 'quality',
+      hardwareAcceleration: 'prefer-hardware',
+    };
+    try {
+      const result = await VideoEncoder.isConfigSupported(config);
+      if (result.supported) return (result.config ?? config) as VideoEncoderConfig;
+    } catch {
+      /* try next */
+    }
+  }
+  throw new Error('This device cannot encode a 4K H.264 MP4 reel. Try Chrome or Edge.');
+}
+
+async function pickAacConfig(sampleRate: number, channelCount: number): Promise<AudioEncoderConfig | null> {
+  if (typeof AudioEncoder === 'undefined') return null;
+  const config: AudioEncoderConfig = {
+    codec: 'mp4a.40.2',
+    sampleRate,
+    numberOfChannels: Math.min(2, Math.max(1, channelCount)),
+    bitrate: 192_000,
+  };
+  try {
+    const result = await AudioEncoder.isConfigSupported(config);
+    if (result.supported) return (result.config ?? config) as AudioEncoderConfig;
+  } catch {
+    /* video-only MP4 */
+  }
+  return null;
+}
+
+async function decodeMusic(url: string): Promise<AudioBuffer | null> {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const raw = await res.arrayBuffer();
+    const ctx = new AudioContext();
+    try {
+      return await ctx.decodeAudioData(raw.slice(0));
+    } finally {
+      void ctx.close();
+    }
+  } catch {
+    return null;
+  }
+}
+
+async function encodeMusicTrack(
+  muxer: InstanceType<typeof Muxer>,
+  buffer: AudioBuffer,
+  durationSec: number,
+  volume: number,
+  config: AudioEncoderConfig,
+): Promise<void> {
+  const sampleRate = config.sampleRate!;
+  const channels = config.numberOfChannels!;
+  const totalSamples = Math.max(1, Math.ceil(durationSec * sampleRate));
+  const block = 1024;
+
+  // Resample source channels into the encoder rate with simple looping.
+  const sourceRate = buffer.sampleRate;
+  const srcChans = Math.max(1, buffer.numberOfChannels);
+  const srcLen = buffer.length;
+
+  let encodeError: Error | null = null;
+  const audioEncoder = new AudioEncoder({
+    output: (chunk, meta) => muxer.addAudioChunk(chunk, meta),
+    error: (err) => { encodeError = err instanceof Error ? err : new Error(String(err)); },
+  });
+  audioEncoder.configure(config);
+
+  const plane = Array.from({ length: channels }, () => new Float32Array(block));
+
+  for (let offset = 0; offset < totalSamples; offset += block) {
+    if (encodeError) throw encodeError;
+    const frames = Math.min(block, totalSamples - offset);
+    for (let c = 0; c < channels; c += 1) {
+      const dst = plane[c];
+      const src = buffer.getChannelData(Math.min(c, srcChans - 1));
+      for (let i = 0; i < frames; i += 1) {
+        const srcIndex = ((offset + i) * sourceRate) / sampleRate;
+        const i0 = Math.floor(srcIndex) % srcLen;
+        const i1 = (i0 + 1) % srcLen;
+        const frac = srcIndex - Math.floor(srcIndex);
+        const sample = src[i0] * (1 - frac) + src[i1] * frac;
+        dst[i] = sample * volume;
+      }
+      if (frames < block) dst.fill(0, frames);
+    }
+
+    // Planar f32 layout: channel0 frames, then channel1 frames, ...
+    const data = new Float32Array(frames * channels);
+    for (let c = 0; c < channels; c += 1) {
+      data.set(plane[c].subarray(0, frames), c * frames);
+    }
+
+    const audioData = new AudioData({
+      format: 'f32-planar',
+      sampleRate,
+      numberOfFrames: frames,
+      numberOfChannels: channels,
+      timestamp: Math.round((offset / sampleRate) * 1_000_000),
+      data,
+    });
+    audioEncoder.encode(audioData);
+    audioData.close();
+
+    if (audioEncoder.encodeQueueSize > 8) {
+      await waitFrame();
+    }
+  }
+
+  await audioEncoder.flush();
+  audioEncoder.close();
 }

@@ -1,8 +1,11 @@
-/** Collectible Showcase — ready-made 9:16 reel. Swap the four pairs and a track; the design stays. */
+/** Collectible Showcase — ready-made 9:16 reel. Swap the pairs and a track; the design stays. */
 
 export const SHOWCASE_ID = 'showcase';
 
+/** Default pair count. Users can pick 1–5 in the studio. */
 export const SLOT_COUNT = 4;
+export const MIN_SLOT_COUNT = 1;
+export const MAX_SLOT_COUNT = 5;
 
 export const DEMO_MODEL = '/demo/sample-model.glb';
 
@@ -14,7 +17,7 @@ export const DEMO_IMAGES = [
 ] as const;
 
 export const SHOWCASE_DEFAULTS = {
-  /** 3s × 4 models + 5s group + 3s end card = 20s. */
+  /** 3s × N models + 5s group + 3s end card. */
   soloDuration: 3,
   groupDuration: 5,
   outroDuration: 3,
@@ -28,7 +31,7 @@ export const SHOWCASE_DEFAULTS = {
 
 /** Ratios shared by the live stage and the exported frames. */
 export const STAGE = {
-  cardWidth: 0.4,
+  cardWidth: 0.37,
   cardLeft: 0.04,
   cardTop: 0.026,
   cardAspect: 1.38,

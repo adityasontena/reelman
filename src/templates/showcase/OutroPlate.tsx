@@ -29,47 +29,59 @@ function Copy({
   tracking?: string;
   weight?: number;
 }) {
+  const centered = align === 'center';
+  const subTracking = tracking ?? '0.01em';
+  const hasTitle = title.trim().length > 0;
+  const hasSubtitle = subtitle.trim().length > 0;
   return (
     <div
       style={{
         width: '100%',
         display: 'flex',
         flexDirection: 'column',
-        alignItems: align === 'center' ? 'center' : 'flex-start',
+        alignItems: centered ? 'center' : 'flex-start',
         textAlign: align,
       }}
     >
-      <p
-        style={{
-          margin: 0,
-          width: '100%',
-          fontSize: titleSize,
-          fontWeight: weight ?? 600,
-          letterSpacing: '-0.035em',
-          lineHeight: 1.18,
-          color: ink,
-          textWrap: 'balance',
-          textAlign: align,
-        }}
-      >
-        {title}
-      </p>
-      <p
-        style={{
-          margin: 0,
-          marginTop: '3.4cqw',
-          width: '100%',
-          fontSize: '3.2cqw',
-          fontWeight: 500,
-          letterSpacing: tracking ?? '0.01em',
-          textTransform: tracking ? 'uppercase' : 'none',
-          color: muted,
-          lineHeight: 1.35,
-          textAlign: align,
-        }}
-      >
-        {subtitle}
-      </p>
+      {hasTitle && (
+        <p
+          style={{
+            margin: 0,
+            width: centered ? 'auto' : '100%',
+            maxWidth: '100%',
+            fontSize: titleSize,
+            fontWeight: weight ?? 600,
+            letterSpacing: '-0.035em',
+            marginRight: centered ? '-0.035em' : undefined,
+            lineHeight: 1.18,
+            color: ink,
+            textWrap: 'balance',
+            textAlign: align,
+          }}
+        >
+          {title}
+        </p>
+      )}
+      {hasSubtitle && (
+        <p
+          style={{
+            margin: 0,
+            marginTop: hasTitle ? '3.4cqw' : 0,
+            width: centered ? 'auto' : '100%',
+            maxWidth: '100%',
+            fontSize: '3.2cqw',
+            fontWeight: 500,
+            letterSpacing: subTracking,
+            marginRight: centered ? `calc(-1 * ${subTracking})` : undefined,
+            textTransform: tracking ? 'uppercase' : 'none',
+            color: muted,
+            lineHeight: 1.35,
+            textAlign: align,
+          }}
+        >
+          {subtitle}
+        </p>
+      )}
     </div>
   );
 }
@@ -89,7 +101,7 @@ function CenterStack({
     >
       <div className="flex w-full justify-center">{lockup}</div>
       {rule}
-      <div className="w-full" style={{ marginTop: gap }}>{copy}</div>
+      <div className="flex w-full justify-center" style={{ marginTop: gap }}>{copy}</div>
     </div>
   );
 }
