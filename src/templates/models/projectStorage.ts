@@ -21,7 +21,7 @@ export const DEFAULT_PROJECT: ModelProject = {
   settings: DEFAULT_SCENE,
   aspect: '16:9',
   duration: 6,
-  exportSettings: { resolution: '1080', fps: 30, format: 'mp4' },
+  exportSettings: { resolution: '2160', fps: 30, format: 'mp4' },
   selectedId: 'helix',
 };
 
@@ -29,7 +29,10 @@ type StoredModel = Omit<ModelAsset, 'object' | 'source'> & { source?: { bundleId
 type StoredProject = Omit<ModelProject, 'models' | 'background' | 'settings'> & {
   models: StoredModel[];
   backgroundId: string | null;
-  settings: Omit<SceneSettings, 'backgroundImage'>;
+  settings: Omit<SceneSettings, 'backgroundImage' | 'layout' | 'lightingPreset'> & {
+    layout: SceneSettings['layout'] | 'grid';
+    lightingPreset?: SceneSettings['lightingPreset'];
+  };
 };
 
 const PROJECTS = 'projects';
@@ -100,7 +103,13 @@ export async function readProject(database: IDBDatabase, renderer?: WebGLRendere
   const backgroundImage = imageFile ? await loadBackgroundImage(imageFile).catch(() => null) : null;
   if (backgroundId && !backgroundImage) failed.push('the background image');
 
-  return { project: { ...project, models, background, settings: { ...stored.settings, backgroundImage } }, failed };
+  const settings: SceneSettings = {
+    ...DEFAULT_SCENE,
+    ...stored.settings,
+    layout: stored.settings.layout === 'grid' ? 'auto' : stored.settings.layout,
+    backgroundImage,
+  };
+  return { project: { ...project, models, background, settings }, failed };
 }
 
 export function saveProject(database: IDBDatabase, project: ModelProject): Promise<void> {

@@ -7,14 +7,17 @@ import { loadBackgroundImage, loadModels } from './assetLoader';
 import { disposeModel } from './assetResources';
 import { ModelStage } from './ModelStage';
 import { exportVideo, type ExportedVideo } from './exportVideo';
-import { MODEL_LIMIT, type CameraPose, type SceneSettings } from './project';
+import { MODEL_LIMIT, getLayoutCamera, MODEL_TRANSFORM, type Aspect, type CameraPose, type ModelAsset, type SceneSettings } from './project';
 import { AssetPanel } from './components/AssetPanel';
 import { SceneControls } from './components/SceneControls';
 import { Action } from './components/Fields';
 import { Viewport } from './components/Viewport';
 import { ExportDialog } from './components/ExportDialog';
 import { useSavedProject } from './useSavedProject';
+import type { ModelProject } from './projectStorage';
 import './modelShowcase.css';
+
+const visibleModels = (models: ModelAsset[]) => models.filter((model) => model.visible && (model.demo || model.object)).length;
 
 export function ModelShowcaseStudio({ isCleanMode, onEnterCleanMode, onExitCleanMode, showToast }: StudioControls) {
   const stageRef = useRef<ModelStage | null>(null);
@@ -35,6 +38,7 @@ export function ModelShowcaseStudio({ isCleanMode, onEnterCleanMode, onExitClean
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const renderedCamera = useRef<CameraPose | null>(null);
   const playhead = useRef(0);
+  const fitRequest = useRef<'layout' | 'current' | null>(null);
   const importLock = useRef(false);
   const backgroundRequest = useRef(0);
   const exportRequest = useRef<AbortController | null>(null);
@@ -83,8 +87,17 @@ export function ModelShowcaseStudio({ isCleanMode, onEnterCleanMode, onExitClean
   }, [assetObjects, selectModel, updateProject]);
 
   useEffect(() => {
+    const request = fitRequest.current;
+    const stage = stageRef.current;
+    fitRequest.current = null;
     try {
-      stageRef.current?.update(models, settings, aspect);
+      stage?.update(models, settings, aspect);
+      const count = visibleModels(models);
+      if (request && stage && count) {
+        const pose = request === 'layout' ? getLayoutCamera(settings.layout, count) : camera;
+        const fitted = stage.fitCamera(pose);
+        updateProject((previous) => ({ ...previous, camera: fitted }));
+      }
     } catch (error) {
       showToast(error instanceof Error ? error.message : 'The canvas could not show the scene.');
     }
@@ -94,7 +107,7 @@ export function ModelShowcaseStudio({ isCleanMode, onEnterCleanMode, onExitClean
       disposeModel(object);
       assetObjects.current.delete(id);
     }
-  }, [assetObjects, models, settings, aspect, showToast]);
+  }, [assetObjects, models, settings, aspect, camera, showToast, updateProject]);
 
   useEffect(() => {
     if (renderedCamera.current === camera) return;
@@ -141,7 +154,7 @@ export function ModelShowcaseStudio({ isCleanMode, onEnterCleanMode, onExitClean
       }
       if (added.length) {
         added.forEach(({ id, object }) => { if (object) assetObjects.current.set(id, object); });
-        updateProject((previous) => ({ ...previous, models: [...previous.models, ...added], selectedId: added[0].id }));
+        updateModels((previous) => ({ ...previous, models: [...previous.models, ...added], selectedId: added[0].id }));
         setTab('model');
         setViewingExport(false);
       }
@@ -194,8 +207,38 @@ export function ModelShowcaseStudio({ isCleanMode, onEnterCleanMode, onExitClean
   }
 
   function updateScene(patch: Partial<SceneSettings>) {
+    if (patch.layout) fitRequest.current = 'layout';
     updateProject((previous) => ({ ...previous, settings: { ...previous.settings, ...patch } }));
     setViewingExport(false);
+  }
+
+  function updateModels(update: (project: ModelProject) => ModelProject) {
+    updateProject((previous) => {
+      const next = update(previous);
+      const count = visibleModels(next.models);
+      const { layout } = next.settings;
+      if ((layout === 'auto' || layout === 'grid-6' || layout === 'grid-9') && count !== visibleModels(previous.models)) {
+        fitRequest.current = 'layout';
+      }
+      if (layout === 'grid-6' && count > 6) {
+        return { ...next, settings: { ...next.settings, layout: 'grid-9' } };
+      }
+      return next;
+    });
+    setViewingExport(false);
+  }
+
+  function arrangeScene() {
+    fitRequest.current = 'layout';
+    updateModels((previous) => ({
+      ...previous,
+      models: previous.models.map((model) => ({ ...model, offset: MODEL_TRANSFORM.offset })),
+    }));
+  }
+
+  function updateAspect(aspect: Aspect) {
+    if (settings.layout === 'auto' || settings.layout === 'grid-6' || settings.layout === 'grid-9') fitRequest.current = 'current';
+    updateProject((previous) => ({ ...previous, aspect }));
   }
 
   function updateCamera(pose: CameraPose) {
@@ -262,22 +305,21 @@ export function ModelShowcaseStudio({ isCleanMode, onEnterCleanMode, onExitClean
             <div className="ms-assets">
               <AssetPanel models={models} selectedId={selectedId} importing={importing} onUpload={uploadModels} onSelect={selectModel}
                 onToggle={(id) => {
-                  updateProject((previous) => ({
+                  updateModels((previous) => ({
                     ...previous,
                     models: previous.models.map((model) => model.id === id ? { ...model, visible: !model.visible } : model),
                   }));
-                  setViewingExport(false);
                 }}
                 onRemove={(id) => {
-                  updateProject((previous) => {
+                  updateModels((previous) => {
                     const remaining = previous.models.filter((model) => model.id !== id);
                     return { ...previous, models: remaining, selectedId: previous.selectedId === id ? remaining[0]?.id ?? null : previous.selectedId };
                   });
-                  setViewingExport(false);
                 }}
                 onReject={() => showToast('Choose a GLB, glTF, or 3DS file and its referenced files.')} />
             </div>
-            <SceneControls settings={settings} model={selected} camera={camera} tab={tab} onTab={setTab} onScene={updateScene}
+            <SceneControls settings={settings} model={selected} modelCount={visibleCount} camera={camera} tab={tab} onTab={setTab} onScene={updateScene}
+              onArrange={arrangeScene}
               onModel={(patch) => {
                 updateProject((previous) => ({
                   ...previous,
@@ -285,12 +327,13 @@ export function ModelShowcaseStudio({ isCleanMode, onEnterCleanMode, onExitClean
                 }));
                 setViewingExport(false);
               }}
-              onCamera={updateCamera} onFitCamera={() => updateCamera(stageRef.current?.fitCamera(camera) ?? camera)}
+              onCamera={updateCamera} onCameraPreset={(pose) => updateCamera(stageRef.current?.fitCamera(pose) ?? pose)}
+              onFitCamera={() => updateCamera(stageRef.current?.fitCamera(camera) ?? camera)}
               onBackgroundUpload={uploadBackground} />
           </aside>
         )}
 
-        <Viewport canvas={canvasRef} status={opening ? 'loading' : status} aspect={aspect} onAspect={(aspect) => updateProject((previous) => ({ ...previous, aspect }))} time={time} duration={duration}
+        <Viewport canvas={canvasRef} status={opening ? 'loading' : status} aspect={aspect} onAspect={updateAspect} time={time} duration={duration}
           onDuration={(next) => {
             updateProject((previous) => ({ ...previous, duration: next }));
             if (playhead.current > next) seek(next);

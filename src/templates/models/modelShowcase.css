@@ -102,7 +102,7 @@
 .ms-upload strong { font-size: 12px; font-weight: 700; }
 .ms-upload small { margin-top: 2px; color: var(--ms-muted); font-size: 11px; }
 .ms-upload-note { display: flex; justify-content: space-between; gap: 4px; padding: 7px 2px 6px; }
-.ms-asset-list { display: grid; gap: 4px; margin: 5px 0 0; padding: 0; list-style: none; }
+.ms-asset-list { display: grid; gap: 4px; margin: 5px 0 0; padding: 0; list-style: none; max-height: 222px; overflow-y: auto; }
 .ms-asset {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 30px 30px;
@@ -166,8 +166,6 @@
 .ms-inspector-panel { padding: 14px 15px 17px; display: grid; gap: 13px; }
 .ms-inspector-panel[hidden] { display: none; }
 .ms-field-label { margin: 0 0 7px; color: var(--ms-muted); font-size: 11px; font-weight: 650; }
-.ms-layouts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
-.ms-layouts .ms-button { padding: 6px 2px; min-height: 42px; flex-direction: column; gap: 3px; font-size: 10px; }
 .ms-swatches { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
 .ms-swatches .ms-swatch {
   justify-content: center;
@@ -206,23 +204,14 @@
 .ms-toggle[data-checked], .ms-toggle[aria-checked=true] { background: #5778a3; border-color: #5778a3; }
 .ms-toggle-thumb { width: 12px; height: 12px; border-radius: 50%; background: #687991; transition: transform .15s; }
 .ms-toggle[aria-checked=true] .ms-toggle-thumb { transform: translateX(13px); background: #ffffff; }
-.ms-vector { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
-.ms-number-group {
-  min-width: 0;
-  min-height: 35px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 8px;
-  border: 1px solid var(--ms-border);
-  border-radius: 6px;
-  background: var(--ms-control);
-}
-.ms-number-group:focus-within { border-color: #6d8fb6; }
-.ms-number-label { white-space: nowrap; color: var(--ms-muted); font-size: 11px; cursor: ew-resize; }
-.ms-number-unit { color: var(--ms-muted); font-size: 10px; white-space: nowrap; }
-.ms-number-group input { flex: 1; min-width: 0; text-align: right; color: var(--ms-ink); background: transparent; font-size: 12px; font-variant-numeric: tabular-nums; outline: none; }
-.ms-number-compact .ms-number-group { padding-inline: 6px; gap: 3px; }
+.ms-slider-stack { display: grid; gap: 12px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.ms-slider-stack legend { margin-bottom: 10px; font-size: 12px; font-weight: 700; color: var(--ms-ink); }
+.ms-range-ends { display: flex; justify-content: space-between; color: var(--ms-muted); font-size: 10px; }
+.ms-control-details { border-top: 1px solid var(--ms-border); }
+.ms-control-details summary { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 10px 0; font-size: 12px; font-weight: 650; cursor: pointer; }
+.ms-control-details summary::-webkit-details-marker { display: none; }
+.ms-control-details[open] summary svg { transform: rotate(180deg); }
+.ms-control-details summary:focus-visible { outline: 2px solid #547fb6; outline-offset: 2px; }
 .ms-camera-presets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
 .ms-empty { margin: 2px 0; line-height: 1.5; }
 
@@ -274,11 +263,10 @@
 
 .ms-range { min-width: 0; }
 .ms-range-label { display: flex; justify-content: space-between; color: var(--ms-muted); font-size: 11px; }
-.ms-range-label output { font-variant-numeric: tabular-nums; color: var(--ms-ink); }
 .ms-range-control { display: flex; align-items: center; padding-inline: 6px; height: 23px; cursor: pointer; touch-action: pan-y; }
 .ms-range-track { position: relative; width: 100%; height: 4px; border-radius: 999px; background: #d9e1ec; }
 .ms-range-indicator { position: absolute; height: 4px; border-radius: 999px; background: #6786ae; }
-.ms-range-thumb { display: grid; place-items: center; width: 12px; height: 12px; border: 1px solid #4e72a1; border-radius: 50%; background: #ffffff; cursor: grab; }
+.ms-range-thumb { display: grid; place-items: center; width: 14px; height: 14px; border: 1px solid #4e72a1; border-radius: 50%; background: #ffffff; cursor: grab; }
 .ms-timeline-slider { flex: 1; }
 .ms-timeline-slider .ms-range-control { height: 30px; }
 .ms-timeline-slider .ms-range-track, .ms-timeline-slider .ms-range-indicator { height: 3px; }
@@ -392,10 +380,21 @@
   .ms-studio .ms-asset { grid-template-columns: minmax(0, 1fr) 44px 44px; }
   .ms-studio .ms-icon-button { width: 44px; min-height: 44px; }
   .ms-studio .ms-viewport-actions .ms-select-compact, .ms-studio .ms-transport .ms-select-compact { min-height: 44px; }
-  .ms-inspector-tabs > button, .ms-layouts .ms-button, .ms-camera-presets .ms-button { min-height: 44px; }
+  .ms-inspector-tabs > button, .ms-camera-presets .ms-button { min-height: 44px; }
   .ms-toggle-row { min-height: 38px; }
   .ms-color-row input, .ms-toggle { position: relative; }
   .ms-toggle::before { content: ""; position: absolute; inset: -12px -4px; }
+}
+@media (max-width: 740px) and (min-height: 680px) {
+  .ms-editor {
+    grid-template-rows: clamp(260px, 37dvh, 340px) minmax(0, 1fr);
+    align-content: stretch;
+    overflow: hidden;
+  }
+  .ms-viewport { min-height: 0; height: 100%; }
+  .ms-sidebar { overflow-y: auto; }
+  .ms-inspector-tabs { position: sticky; }
+  .ms-inspector .ms-range-control { height: 32px; }
 }
 @media (max-width: 420px) {
   .ms-viewport-bar, .ms-transport { gap: 5px; padding-inline: 7px; }

@@ -22,9 +22,9 @@ Open [Hydrilla Studio](http://localhost:5173). On Windows, you can also run `sta
 ## Model Showcase
 
 1. Use **Add models** or drop GLB, glTF, or 3DS files in the asset panel. For models with external textures or buffers, import those files with the model. Remove the demo models to free their slots.
-2. Choose a **Scene** layout, stage, and background. Float the whole arrangement or adjust one model’s height with its **Model** position controls. Each model has its own XYZ position and rotation, scale, visibility, and signed spin speed.
-3. Drag the canvas to orbit, right-drag to pan, or scroll to zoom. The **Camera** tab also accepts exact angles and distances. Choose landscape, portrait, or square framing in the viewport.
-4. Play or scrub the timeline to check motion. **Export video** renders the scene from the selected camera in Full HD or 4K. The rendered video opens in the viewport for playback and download. The MP4 option uses WebM if a compatible MP4 encoder is unavailable.
+2. Choose **Automatic**, **3 × 2**, or **3 × 3** to arrange and frame the models. The **Scene** tab also controls the stage, lighting, and backdrop. Use the **Model** sliders to move, resize, tilt, or spin each asset.
+3. Drag the canvas to orbit, right-drag to pan, or scroll to zoom. The **Camera** tab has view presets and sliders for framing. Choose landscape, portrait, or square framing in the viewport.
+4. Play or scrub the timeline to check motion. **Export video** renders the scene from the selected camera in Full HD or 4K. The rendered video opens in the viewport for playback and download. The MP4 option uses WebM if a compatible MP4 encoder is unavailable. Export renders every frame at the selected resolution and frame rate.
 
 Press **H** to toggle the focused preview and **Esc** to close it. In Split, **Space** toggles turntable rotation. Model Showcase automatically saves uploaded models and their referenced files, the backdrop, scene settings, and camera in the current browser. The project reopens when you return to the editor or reload the page. Download completed videos before leaving the route.
 

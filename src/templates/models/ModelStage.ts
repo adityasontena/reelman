@@ -3,8 +3,9 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { createDemoModel, normalizeModel } from './demoModels';
-import { disposeModel } from './assetResources';
+import { disposeModel, prepareExportTextures } from './assetResources';
 import { ASPECTS, BACKDROPS, DEFAULT_CAMERA, getPlacements, type Aspect, type CameraPose, type ModelAsset, type SceneSettings } from './project';
+import { STUDIO_LIGHTS } from './studioLights';
 
 type RenderAsset = {
   pivot: THREE.Group;
@@ -233,9 +234,14 @@ export class ModelStage {
       bounds.union(worldBounds.copy(asset.bounds).applyMatrix4(asset.pivot.matrixWorld));
     }
     if (bounds.isEmpty()) return pose;
+    if (this.lastSettings?.stage === 'plinths') bounds.union(worldBounds.setFromObject(this.ground));
 
     const center = bounds.getCenter(new THREE.Vector3());
-    const inverseRotation = this.camera.quaternion.clone().invert();
+    const viewOffset = new THREE.Vector3().setFromSphericalCoords(
+      1, THREE.MathUtils.degToRad(90 - pose.pitch), THREE.MathUtils.degToRad(pose.yaw),
+    );
+    const view = new THREE.Matrix4().lookAt(viewOffset, new THREE.Vector3(), this.camera.up);
+    const inverseRotation = new THREE.Quaternion().setFromRotationMatrix(view).invert();
     const vertical = Math.tan(THREE.MathUtils.degToRad(pose.fov / 2));
     const horizontal = vertical * this.camera.aspect;
     let distance = 3;
@@ -297,10 +303,16 @@ export class ModelStage {
     ) {
       this.paintBackground(settings, aspect);
     }
-    this.key.intensity = 2.25 * settings.lighting;
-    this.fill.intensity = 1.15 * settings.lighting;
-    this.rim.intensity = 2 * settings.lighting;
-    this.ambient.intensity = 1.1 * settings.lighting;
+    const rig = STUDIO_LIGHTS[settings.lightingPreset];
+    for (const [light, setup] of [[this.key, rig.key], [this.fill, rig.fill], [this.rim, rig.rim]] as const) {
+      light.color.set(setup.color);
+      light.position.fromArray(setup.position);
+      light.intensity = setup.strength * settings.lighting;
+    }
+    this.ambient.intensity = rig.ambient * settings.lighting;
+    this.scene.environmentIntensity = rig.environment * settings.lighting;
+    this.key.shadow.intensity = rig.shadow;
+    this.key.shadow.radius = rig.softness;
     this.lastSettings = settings;
     this.lastAspect = aspect;
     this.previewTriangleCount = visible.reduce((sum, model) => sum + (this.assets.get(model.id)?.triangles ?? 0), 0);
@@ -332,7 +344,7 @@ export class ModelStage {
     }
   }
 
-  private paintBackground(settings: SceneSettings, aspect: Aspect) {
+  private paintBackground(settings: SceneSettings, aspect: Aspect, resolution?: { width: number; height: number }) {
     const image = settings.backdrop === 'image' ? settings.backgroundImage : null;
     const color = settings.backdrop === 'solid' ? settings.backgroundColor : BACKDROPS[settings.backdrop].color;
     if (!image) {
@@ -341,10 +353,17 @@ export class ModelStage {
     }
 
     const [w, h] = ASPECTS[aspect];
-    const width = this.background.width = Math.round(2048 * w / Math.max(w, h));
-    const height = this.background.height = Math.round(2048 * h / Math.max(w, h));
+    const width = resolution?.width ?? Math.round(2048 * w / Math.max(w, h));
+    const height = resolution?.height ?? Math.round(2048 * h / Math.max(w, h));
+    if (this.background.width !== width || this.background.height !== height) {
+      this.backgroundTexture.dispose();
+      this.background.width = width;
+      this.background.height = height;
+      this.backgroundTexture.source = new THREE.Source(this.background);
+    }
     const ctx = this.background.getContext('2d');
     if (!ctx) return;
+    ctx.imageSmoothingQuality = 'high';
     ctx.fillStyle = color;
     ctx.fillRect(0, 0, width, height);
     const scale = Math.max(width / image.naturalWidth, height / image.naturalHeight);
@@ -389,42 +408,81 @@ export class ModelStage {
     this.renderer.render(this.scene, this.camera);
   }
 
-  beginExport(width: number, height: number) {
-    if (this.disposed || this.exporting || !this.models.some((model) => model.visible)) {
+  async beginExport(width: number, height: number, signal: AbortSignal) {
+    if (this.disposed || this.contextLost) throw new Error('The 3D canvas is unavailable.');
+    if (this.exporting) throw new Error('A video export is already running.');
+    const visibleSources = Array.from(this.assets.values()).flatMap((asset) => asset.pivot.visible && asset.source ? [asset.source] : []);
+    if (!Array.from(this.assets.values()).some((asset) => asset.pivot.visible)) {
       throw new Error('Add a visible model before rendering a video.');
     }
+    const gl = this.renderer.getContext();
+    const [maxWidth, maxHeight] = gl.getParameter(gl.MAX_VIEWPORT_DIMS) as Int32Array;
+    if (width > maxWidth || height > maxHeight) throw new Error('This device cannot render at the selected resolution.');
     const capture = document.createElement('canvas');
     capture.width = width;
     capture.height = height;
     const ctx = capture.getContext('2d', { alpha: false });
     if (!ctx) throw new Error('The browser could not create a video canvas.');
+
+    const still = this.seconds;
+    const shadowSize = this.key.shadow.mapSize.x;
+    const softness = this.key.shadow.radius;
+    let releaseTextures: ((restore: boolean) => void) | undefined;
+    let restored = false;
+    const restore = () => {
+      if (restored) return;
+      restored = true;
+      releaseTextures?.(!this.disposed);
+      capture.width = capture.height = 1;
+      if (this.disposed) return;
+      this.exporting = false;
+      this.controls.enabled = true;
+      this.seconds = still;
+      this.key.shadow.mapSize.setScalar(shadowSize);
+      this.key.shadow.radius = softness;
+      this.shadowDirty = true;
+      if (this.lastSettings && this.lastAspect) this.paintBackground(this.lastSettings, this.lastAspect);
+      this.resize();
+    };
+
     this.exporting = true;
     this.shadowDirty = true;
     cancelAnimationFrame(this.previewFrame);
     this.previewFrame = 0;
     this.controls.enabled = false;
-    const still = this.seconds;
-    this.renderer.setPixelRatio(1);
-    this.renderer.setSize(width, height, false);
-    this.camera.aspect = width / height;
-    this.camera.updateProjectionMatrix();
+
+    try {
+      const largeOutput = Math.max(width, height) > 2048;
+      const maxTexture = this.renderer.capabilities.maxTextureSize;
+      releaseTextures = await prepareExportTextures(visibleSources, Math.min(maxTexture, largeOutput ? 8192 : 4096), signal);
+      signal.throwIfAborted();
+      if (this.disposed || this.contextLost) throw new Error('The 3D canvas is unavailable.');
+      if (this.lastSettings && this.lastAspect) {
+        const scale = Math.min(1, maxTexture / Math.max(width, height));
+        this.paintBackground(this.lastSettings, this.lastAspect, { width: Math.round(width * scale), height: Math.round(height * scale) });
+      }
+      if (largeOutput) {
+        const exportShadowSize = Math.min(4096, maxTexture);
+        this.key.shadow.mapSize.setScalar(exportShadowSize);
+        this.key.shadow.radius *= exportShadowSize / shadowSize;
+      }
+      this.renderer.setPixelRatio(1);
+      this.renderer.setSize(width, height, false);
+      this.camera.aspect = width / height;
+      this.camera.updateProjectionMatrix();
+    } catch (error) {
+      restore();
+      throw error;
+    }
 
     return {
       canvas: capture,
       render: (seconds: number) => {
-        if (this.disposed) throw new Error('The canvas was closed.');
+        if (this.disposed || this.contextLost) throw new Error('The 3D canvas is unavailable.');
         this.render(seconds);
         ctx.drawImage(this.canvas, 0, 0);
       },
-      restore: () => {
-        capture.width = capture.height = 1;
-        if (this.disposed) return;
-        this.exporting = false;
-        this.controls.enabled = true;
-        this.seconds = still;
-        this.shadowDirty = true;
-        this.resize();
-      },
+      restore,
     };
   }
 

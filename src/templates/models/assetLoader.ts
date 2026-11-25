@@ -1,5 +1,5 @@
-import { LoadingManager, Mesh, type Object3D, type WebGLRenderer } from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { LoadingManager, Mesh, type Object3D, type Texture, type WebGLRenderer } from 'three';
+import { GLTFLoader, type GLTFParser } from 'three/addons/loaders/GLTFLoader.js';
 import { TDSLoader } from 'three/addons/loaders/TDSLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { disposeModel, prepareModelTextures } from './assetResources';
@@ -49,6 +49,7 @@ export async function loadModelObjects(files: File[], sources: (File | undefined
 
   const base = new URL('/model-upload/', window.location.origin).href;
   const urls = new Map<string, string>();
+  const bundleFiles = new Map(files.map((file) => [file.name, file]));
   const objectUrls: string[] = [];
   const manager = new LoadingManager();
   for (const file of files) {
@@ -80,13 +81,13 @@ export async function loadModelObjects(files: File[], sources: (File | undefined
       let object: Object3D | undefined;
       try {
         const buffer = await file.arrayBuffer();
-        object = extension(file.name) === '3ds'
-          ? await parse3ds(buffer, base, manager)
-          : (await gltf.parseAsync(buffer, base)).scene;
+        const parsed = extension(file.name) === '3ds' ? null : await gltf.parseAsync(buffer, base);
+        object = parsed ? parsed.scene : await parse3ds(buffer, base, manager);
         let hasGeometry = false;
         object.traverse((node) => { if (node instanceof Mesh && node.geometry.attributes.position?.count) hasGeometry = true; });
         if (!hasGeometry) throw new Error('The model has no visible geometry.');
-        await prepareModelTextures(object, renderer?.capabilities.maxTextureSize ?? 4096);
+        await prepareModelTextures(object, renderer?.capabilities.maxTextureSize ?? 4096,
+          parsed ? (texture) => findTextureBlob(parsed.parser, texture, bundleFiles, base) : undefined);
         results.push({ object });
       } catch (error) {
         if (object) disposeModel(object);
@@ -99,6 +100,32 @@ export async function loadModelObjects(files: File[], sources: (File | undefined
     ktx2?.dispose();
     for (const url of objectUrls) URL.revokeObjectURL(url);
   }
+}
+
+async function findTextureBlob(parser: GLTFParser, texture: Texture, files: Map<string, File>, base: string) {
+  const index = parser.associations.get(texture)?.textures;
+  if (index === undefined) return;
+  const definition = parser.json.textures?.[index] as {
+    source?: number;
+    extensions?: { EXT_texture_webp?: { source: number }; EXT_texture_avif?: { source: number } };
+  } | undefined;
+  if (!definition) return;
+  const sources = new Set([definition.source, definition.extensions?.EXT_texture_webp?.source,
+    definition.extensions?.EXT_texture_avif?.source].filter((source) => source !== undefined));
+  // When the file supplies multiple alternate images, retain the decoded preview so the export
+  // cannot pick a different image from the one that the browser actually displayed.
+  if (sources.size !== 1) return;
+  const [source] = sources;
+  const image = parser.json.images?.[source] as { bufferView?: number; mimeType?: string; uri?: string } | undefined;
+  if (!image) return;
+  if (image.bufferView !== undefined) {
+    const buffer: ArrayBuffer = await parser.getDependency('bufferView', image.bufferView);
+    return new Blob([buffer], { type: image.mimeType });
+  }
+  if (!image.uri) return;
+  if (image.uri.startsWith('data:')) return (await fetch(image.uri)).blob();
+  const filename = new URL(image.uri, base).pathname.split('/').at(-1) ?? '';
+  return files.get(decodeURIComponent(filename));
 }
 
 export async function loadBackgroundImage(file: File) {

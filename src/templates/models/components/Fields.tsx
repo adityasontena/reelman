@@ -1,6 +1,5 @@
 import { Button } from '@ui-sdk/react/button';
 import { Field, FieldLabel } from '@ui-sdk/react/field';
-import { NumberInput, NumberInputControl, NumberInputGroup, NumberInputScrubArea } from '@ui-sdk/react/number-input';
 import { Select, SelectContent, SelectItem, SelectItemIndicator, SelectTrigger, SelectValue } from '@ui-sdk/react/select';
 import { Slider, SliderControl, SliderIndicator, SliderThumb, SliderTrack } from '@ui-sdk/react/slider';
 import { Switch, SwitchThumb } from '@ui-sdk/react/switch';
@@ -34,30 +33,13 @@ export function Choice<T extends string>({ label, value, options, onChange, comp
   );
 }
 
-export function NumericField({ label, value, min, max, step = 1, onChange, unit, accessibleLabel, compact = false }: {
-  label: string; value: number; min: number; max: number; step?: number; onChange: (value: number) => void;
-  unit?: string; accessibleLabel?: string; compact?: boolean;
-}) {
-  return (
-    <NumberInput className={compact ? 'ms-number ms-number-compact' : 'ms-number'} value={value} min={min} max={max} step={step}
-      onValueChange={(next) => { if (next !== null) onChange(next); }}>
-      <NumberInputGroup className="ms-number-group">
-        <NumberInputScrubArea className="ms-number-label" pixelsPerStep={5}>{label}</NumberInputScrubArea>
-        <NumberInputControl aria-label={accessibleLabel ?? label} />
-        {unit && <span className="ms-number-unit" aria-hidden="true">{unit}</span>}
-      </NumberInputGroup>
-    </NumberInput>
-  );
-}
-
-export function RangeField({ label, value, min, max, step = 1, onChange, timeline = false }: {
-  label: string; value: number; min: number; max: number; step?: number; onChange: (value: number) => void; timeline?: boolean;
+export function RangeField({ label, value, min, max, step = 1, onChange, ends, timeline = false }: {
+  label: string; value: number; min: number; max: number; step?: number; onChange: (value: number) => void; ends?: readonly [string, string]; timeline?: boolean;
 }) {
   return (
     <Field className={timeline ? 'ms-range ms-timeline-slider' : 'ms-range'}>
       <div className={timeline ? 'sr-only' : 'ms-range-label'}>
         <FieldLabel>{label}</FieldLabel>
-        {!timeline && <output>{Number(value.toFixed(2))}</output>}
       </div>
       <Slider<number> value={value} min={min} max={max} step={step} onValueChange={onChange}>
         <SliderControl className="ms-range-control">
@@ -67,6 +49,7 @@ export function RangeField({ label, value, min, max, step = 1, onChange, timelin
           </SliderTrack>
         </SliderControl>
       </Slider>
+      {ends && <div className="ms-range-ends" aria-hidden="true"><span>{ends[0]}</span><span>{ends[1]}</span></div>}
     </Field>
   );
 }
