@@ -1,10 +1,12 @@
+'use client';
+
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AssetDock, type ShowcaseSlot } from './AssetDock';
+import { AssetDock, type ShowcaseSlot } from './components/AssetDock';
 import { DEFAULT_IMAGE_ID, DEFAULT_OUTRO_ID, DEFAULT_STAGE_ID, imageLook, outroLook, stageLook, type ImageId, type OutroId, type StageId } from './looks';
 import { DEMO_IMAGES, DEMO_MODEL, MAX_SLOT_COUNT, MIN_SLOT_COUNT, SHOWCASE_DEFAULTS, SLOT_COUNT } from './manifest';
 import { DEFAULT_END_MOTION, lockupMotion, writePose, type EndMotionId } from './motion';
 import { REEL_4K, recordShowcase } from './recordShowcase';
-import { ShowcaseStage } from './ShowcaseStage';
+import { ShowcaseStage } from './components/ShowcaseStage';
 import { formatClock, frameAt, totalDuration, type PhaseKind, type TimelineFrame } from './timeline';
 
 interface Props {

@@ -2,8 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { STAGE_LOOKS, type StageLook } from './looks';
-import type { PhaseKind } from './timeline';
+import { STAGE_LOOKS, type StageLook } from '../looks';
+import type { PhaseKind } from '../timeline';
 
 export interface CaptureSize {
   w: number;

@@ -1,5 +1,5 @@
 import React from 'react';
-import { LOCKUP_AI, lockupMetrics } from './lockup';
+import { LOCKUP_AI, lockupMetrics } from '../lockup';
 
 interface Props {
   tone: 'dark' | 'light';

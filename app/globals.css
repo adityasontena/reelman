@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@source not "../.taste-skill";
 
 @custom-variant dark (&:where(.dark, .dark *));
 

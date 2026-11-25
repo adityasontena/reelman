@@ -1,60 +1,36 @@
+'use client';
+
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { ReelCanvas }     from './components/ReelCanvas';
+import { useStudioTheme } from '@/studio/StudioTheme';
+import type { StudioControls } from '@/studio/StudioFrame';
+import { ReelCanvas } from './components/ReelCanvas';
 import { SplitChrome } from './components/ControlToolbar';
-import { DEFAULT_SETTINGS, type ReelSettings } from './types';
-import { startCompositeRecording }  from './lib/videoRecorder';
-import { ShowcaseStudio } from './templates/showcase';
-import { PosterStudio } from './templates/poster/PosterStudio';
+import { DEFAULT_SETTINGS, type ReelSettings } from './settings';
+import { startCompositeRecording } from './videoRecorder';
 
-/* ══════════════════════════════════════════════════════════
-   App — Hydrilla AI 3D Reel Studio
-══════════════════════════════════════════════════════════ */
-export const App: React.FC = () => {
-  /* ── Assets ─────────────────────────────────────────── */
-  const [imageUrl,      setImageUrl]      = useState<string | null>('/demo/sample-image.jpg');
-  const [imageFileName, setImageFileName] = useState<string | null>('sample-image.jpg');
-  const [modelUrl,      setModelUrl]      = useState<string | null>('/demo/sample-model.glb');
-  const [modelFileName, setModelFileName] = useState<string | null>('sample-model.glb');
-
-  /* ── Settings ───────────────────────────────────────── */
-  const [settings,  setSettings]  = useState<ReelSettings>(DEFAULT_SETTINGS);
-  const isDark = settings.appTheme === 'dark';
-
-  /* ── UI states ──────────────────────────────────────── */
-  const [studio, setStudio] = useState<'split' | 'showcase' | 'poster'>('showcase');
-  const [isCleanMode, setIsCleanMode] = useState(false);
+export function SplitStudio({ isDark, isCleanMode, onExitCleanMode, showToast }: StudioControls) {
+  const { split, toggleTheme } = useStudioTheme();
+  const {
+    imageUrl, setImageUrl, imageFileName, setImageFileName,
+    modelUrl, setModelUrl, modelFileName, setModelFileName,
+    settings, setSettings, prevUrlsRef,
+  } = split;
   const [isDragging,  setIsDragging]  = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [recSecs,     setRecSecs]     = useState<number | null>(null);
-  const [toast,       setToast]       = useState<string | null>(null);
 
   /* ── Refs ───────────────────────────────────────────── */
   const reelRef        = useRef<HTMLDivElement>(null);
   const threeCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const imageElRef     = useRef<HTMLImageElement | null>(null);
-  const prevUrlsRef    = useRef<string[]>([]);
-
-  /* ── Apply dark class to <html> ──────────────────────── */
-  useEffect(() => {
-    document.documentElement.classList.toggle('dark', isDark);
-  }, [isDark]);
 
   /* ── Pre-load demo image for compositor ─────────────── */
   useEffect(() => {
     const img = new Image();
     img.onload = () => { imageElRef.current = img; };
-    img.src = '/demo/sample-image.jpg';
-    return () => {
-      // Revoke any created object URLs on unmount
-      prevUrlsRef.current.forEach(u => URL.revokeObjectURL(u));
-    };
-  }, []);
-
-  /* ── Toast ───────────────────────────────────────────── */
-  const showToast = useCallback((msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast(null), 3000);
-  }, []);
+    img.src = imageUrl ?? '/demo/sample-image.jpg';
+    return () => { img.onload = null; };
+  }, [imageUrl]);
 
   /* ── File handlers ───────────────────────────────────── */
   const handleImageSelected = useCallback((file: File) => {
@@ -63,11 +39,8 @@ export const App: React.FC = () => {
     prevUrlsRef.current.push(url);
     setImageUrl(url);
     setImageFileName(file.name);
-    const img = new Image();
-    img.onload = () => { imageElRef.current = img; };
-    img.src = url;
     showToast(`Image loaded: ${file.name}`);
-  }, [showToast]);
+  }, [prevUrlsRef, setImageFileName, setImageUrl, showToast]);
 
   const handleModelSelected = useCallback((file: File) => {
     const ext = file.name.split('.').pop()?.toLowerCase();
@@ -77,7 +50,7 @@ export const App: React.FC = () => {
     setModelUrl(url);
     setModelFileName(file.name);
     showToast(`3D model loaded: ${file.name}`);
-  }, [showToast]);
+  }, [prevUrlsRef, setModelFileName, setModelUrl, showToast]);
 
   /* ── Reset ───────────────────────────────────────────── */
   const handleReset = useCallback(() => {
@@ -88,35 +61,26 @@ export const App: React.FC = () => {
     setModelUrl('/demo/sample-model.glb');
     setModelFileName('sample-model.glb');
     setSettings(DEFAULT_SETTINGS);
-    const img = new Image();
-    img.onload = () => { imageElRef.current = img; };
-    img.src = '/demo/sample-image.jpg';
     showToast('Reset to demo assets');
-  }, [showToast]);
+  }, [prevUrlsRef, setImageFileName, setImageUrl, setModelFileName, setModelUrl, setSettings, showToast]);
 
   /* ── Settings updater ────────────────────────────────── */
   const handleUpdate = useCallback((p: Partial<ReelSettings>) => {
     setSettings(prev => ({ ...prev, ...p }));
-  }, []);
-
-  const handleToggleTheme = useCallback(() => {
-    setSettings(prev => ({ ...prev, appTheme: prev.appTheme === 'dark' ? 'light' : 'dark' }));
-  }, []);
+  }, [setSettings]);
 
   /* ── Keyboard shortcuts ──────────────────────────────── */
   useEffect(() => {
     const fn = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      if (e.key === 'h' || e.key === 'H')  setIsCleanMode(p => !p);
-      if (e.key === 'Escape')               setIsCleanMode(false);
-      if (e.code === 'Space' && studio === 'split') {
+      if (e.code === 'Space' && !(e.target instanceof HTMLButtonElement)) {
         e.preventDefault();
         setSettings(p => ({ ...p, autoRotate: !p.autoRotate }));
       }
     };
     window.addEventListener('keydown', fn);
     return () => window.removeEventListener('keydown', fn);
-  }, [studio]);
+  }, [setSettings]);
 
   /* ── Drag & drop ─────────────────────────────────────── */
   const onDragOver  = (e: React.DragEvent) => { e.preventDefault(); setIsDragging(true);  };
@@ -166,10 +130,10 @@ export const App: React.FC = () => {
   ═══════════════════════════════════════════════════════ */
   return (
     <div
-      className="relative w-screen h-screen overflow-hidden flex flex-col bg-neutral-100 dark:bg-[#090a0d] text-neutral-900 dark:text-neutral-100 font-sans"
-      onDragOver={studio === 'split' ? onDragOver : undefined}
-      onDragLeave={studio === 'split' ? onDragLeave : undefined}
-      onDrop={studio === 'split' ? onDrop : undefined}
+      className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
     >
       {/* ── Drag overlay ──────────────────────────────── */}
       {isDragging && (
@@ -185,105 +149,7 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {/* ── Toast ─────────────────────────────────────── */}
-      {toast && (
-        <div
-          className="fixed top-4 left-1/2 z-50 -translate-x-1/2 flex items-center gap-2 px-4 py-2 rounded-full text-xs font-semibold shadow-xl border border-neutral-800 bg-neutral-900 text-white"
-        >
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="text-emerald-400">
-            <polyline points="20 6 9 17 4 12" />
-          </svg>
-          <span>{toast}</span>
-        </div>
-      )}
-
-      {/* ══════════════════════════════════════════════════
-          NORMAL MODE
-      ══════════════════════════════════════════════════ */}
       {!isCleanMode && (
-          <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-neutral-200 bg-white px-5 dark:border-neutral-800 dark:bg-[#0c0d12]">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <img
-                src="/logo/hyd01-mark.png"
-                alt=""
-                className="h-7 w-7 shrink-0 object-contain"
-                style={{ filter: isDark ? 'invert(1)' : 'none' }}
-              />
-              <img
-                src={isDark ? '/logo/hydsvg.svg' : '/logo/hydsvgblack.svg'}
-                alt="Hydrilla"
-                className="hidden h-5 w-auto shrink-0 object-contain sm:block"
-                style={{ maxWidth: 96 }}
-              />
-            </div>
-
-            <nav aria-label="Studio" className="flex items-center gap-1">
-              {([['showcase', 'Showcase'], ['split', 'Split'], ['poster', 'Poster']] as const).map(([id, label]) => {
-                const selected = studio === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => setStudio(id)}
-                    className={`h-9 rounded-lg px-3.5 text-[14px] font-medium ${
-                      selected
-                        ? 'bg-neutral-900 text-white dark:bg-white dark:text-neutral-900'
-                        : 'text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 dark:hover:bg-neutral-900 dark:hover:text-neutral-100'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                );
-              })}
-            </nav>
-
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => setIsCleanMode(true)}
-                title="Preview only"
-                className="flex h-9 w-9 items-center justify-center rounded-lg text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 dark:hover:bg-neutral-900 dark:hover:text-neutral-100"
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                  <circle cx="12" cy="12" r="3" />
-                </svg>
-              </button>
-              <button
-                type="button"
-                onClick={handleToggleTheme}
-                title={isDark ? 'Light theme' : 'Dark theme'}
-                className="flex h-9 w-9 items-center justify-center rounded-lg text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 dark:hover:bg-neutral-900 dark:hover:text-neutral-100"
-              >
-                {isDark
-                  ? <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="12" cy="12" r="5" /><line x1="12" y1="1" x2="12" y2="3" /><line x1="12" y1="21" x2="12" y2="23" /><line x1="4.22" y1="4.22" x2="5.64" y2="5.64" /><line x1="18.36" y1="18.36" x2="19.78" y2="19.78" /><line x1="1" y1="12" x2="3" y2="12" /><line x1="21" y1="12" x2="23" y2="12" /><line x1="4.22" y1="19.78" x2="5.64" y2="18.36" /><line x1="18.36" y1="5.64" x2="19.78" y2="4.22" /></svg>
-                  : <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" /></svg>
-                }
-              </button>
-            </div>
-          </header>
-      )}
-
-      {studio === 'showcase' && (
-        <ShowcaseStudio
-          isDark={isDark}
-          isCleanMode={isCleanMode}
-          onExitCleanMode={() => setIsCleanMode(false)}
-          showToast={showToast}
-        />
-      )}
-
-      {studio === 'poster' && (
-        <PosterStudio
-          isDark={isDark}
-          isCleanMode={isCleanMode}
-          onExitCleanMode={() => setIsCleanMode(false)}
-          showToast={showToast}
-        />
-      )}
-
-      {!isCleanMode && studio === 'split' && (
         <SplitChrome
           settings={settings}
           onUpdate={handleUpdate}
@@ -315,7 +181,7 @@ export const App: React.FC = () => {
           CLEAN MODE — No Top Collisions! All controls
           cleanly positioned at the bottom-right dock!
       ══════════════════════════════════════════════════ */}
-      {isCleanMode && studio === 'split' && (
+      {isCleanMode && (
         <>
           {/* Full-screen reel */}
           <main className="flex h-full w-full items-center justify-center p-6" style={{ containerType: 'size' }}>
@@ -337,7 +203,7 @@ export const App: React.FC = () => {
             
             {/* 1. Exit Clean View Button */}
             <button
-              onClick={() => setIsCleanMode(false)}
+              onClick={() => onExitCleanMode()}
               className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border border-neutral-200 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-800 dark:text-neutral-200 transition-colors"
               title="Exit Clean Mode (ESC or H)"
             >
@@ -387,7 +253,7 @@ export const App: React.FC = () => {
 
             {/* 4. Theme Toggle */}
             <button
-              onClick={handleToggleTheme}
+              onClick={toggleTheme}
               className="p-2 rounded-xl border border-neutral-200 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-600 dark:text-neutral-400 transition-colors"
               title="Toggle Light / Dark"
             >
@@ -425,4 +291,4 @@ export const App: React.FC = () => {
       )}
     </div>
   );
-};
+}

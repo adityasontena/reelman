@@ -1,10 +1,10 @@
 import React from 'react';
-import type { ImageLook, OutroLook, StageLook } from './looks';
-import { STAGE } from './manifest';
+import type { ImageLook, OutroLook, StageLook } from '../looks';
+import { STAGE } from '../manifest';
 import { OutroPlate } from './OutroPlate';
 import { ReferenceCard } from './ReferenceCard';
 import { ShowcaseScene, type CaptureSize } from './ShowcaseScene';
-import type { PhaseKind } from './timeline';
+import type { PhaseKind } from '../timeline';
 
 interface Props {
   stageRef: React.RefObject<HTMLDivElement | null>;

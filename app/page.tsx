@@ -1,11 +1,6 @@
-'use client';
-
-import dynamic from 'next/dynamic';
-
-const Studio = dynamic(() => import('@/App').then((mod) => mod.App), {
-  ssr: false,
-});
+import { StudioFrame } from '@/studio/StudioFrame';
+import { ShowcaseStudio } from '@/templates/showcase';
 
 export default function Page() {
-  return <Studio />;
+  return <StudioFrame id="showcase" Studio={ShowcaseStudio} />;
 }

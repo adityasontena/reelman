@@ -1,6 +1,6 @@
 import React from 'react';
-import { IMAGE_LOOKS, OUTRO_LOOKS, STAGE_LOOKS, outroLook, stageLook, type ImageId, type OutroId, type StageId } from './looks';
-import { END_MOTIONS, type EndMotionId } from './motion';
+import { IMAGE_LOOKS, OUTRO_LOOKS, STAGE_LOOKS, outroLook, stageLook, type ImageId, type OutroId, type StageId } from '../looks';
+import { END_MOTIONS, type EndMotionId } from '../motion';
 
 export interface ShowcaseSlot {
   imageUrl: string;
