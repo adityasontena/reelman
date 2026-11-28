@@ -1,0 +1,114 @@
+.poke-studio {
+  --poke-ink: #f4f2ef;
+  --poke-muted: #aaaab2;
+  --poke-line: #36373e;
+  --poke-red: #ff4f62;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  color: var(--poke-ink);
+  background: #15161a;
+  color-scheme: dark;
+}
+
+.poke-wrap { width: min(1280px, calc(100% - 72px)); margin: 0 auto; padding-block: 26px; }
+.poke-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
+.poke-header h1 { font-size: clamp(21px, 3vw, 31px); font-weight: 750; letter-spacing: -.045em; }
+.poke-studio :is(button, a, input):focus-visible { outline: 2px solid #ff8691; outline-offset: 3px; }
+.poke-studio button { cursor: pointer; transition: background .16s ease, color .16s ease, transform .16s ease; }
+.poke-studio button:not(:disabled):active { transform: translateY(1px); }
+.poke-studio button:disabled { opacity: .5; cursor: default; }
+.poke-export, .poke-download {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 44px; padding: 0 15px; border-radius: 6px; background: var(--poke-red);
+  color: #1c1013; font-size: 13px; font-weight: 750; white-space: nowrap;
+}
+.poke-export:not(:disabled):hover, .poke-download:hover { background: #ff7886; }
+.poke-workspace { display: grid; grid-template-columns: minmax(0, 1fr) 322px; gap: 18px; align-items: start; }
+.poke-preview, .poke-inspector { min-width: 0; overflow: hidden; border: 1px solid var(--poke-line); border-radius: 9px; }
+.poke-view {
+  position: relative; display: grid; place-items: center; padding: 16px;
+  background: radial-gradient(ellipse at center, #25262c, #191a1e 76%);
+}
+.poke-view canvas {
+  display: block;
+  width: min(100%, 390px, max(204px, calc((100dvh - 258px) * .5625)));
+  aspect-ratio: 9 / 16;
+  background: #202228;
+  box-shadow: 0 0 0 1px #ffffff12, 0 16px 36px #0005;
+}
+.poke-icon {
+  display: grid; place-items: center; flex: 0 0 auto; width: 44px; height: 44px;
+  border-radius: 6px; color: #dddde2;
+}
+.poke-icon:not(:disabled):hover { background: #353641; color: #fff; }
+.poke-expand { position: absolute; top: 10px; right: 10px; background: #25262ee8; }
+.poke-transport {
+  display: flex; align-items: center; gap: 9px; min-height: 64px;
+  padding: 6px 14px; background: #202126; border-top: 1px solid var(--poke-line);
+}
+.poke-play { color: #15161a; background: #f4f1ed; }
+.poke-play:not(:disabled):hover { color: #181519; background: #ffadb5; }
+.poke-time { white-space: nowrap; font: 11px var(--font-mono), monospace; }
+.poke-time small { font-size: inherit; color: var(--poke-muted); }
+.poke-studio input[type=range] { height: 24px; background: transparent; border-radius: 0; accent-color: var(--poke-red); }
+.poke-studio input[type=range]::-webkit-slider-runnable-track { height: 3px; border-radius: 3px; background: #54545e; }
+.poke-studio input[type=range]::-webkit-slider-thumb { margin-top: -5.5px; background: var(--poke-red); box-shadow: none; }
+.poke-studio input[type=range]::-moz-range-track { height: 3px; border-radius: 3px; background: #54545e; }
+.poke-scrub { flex: 1; min-width: 28px; margin-left: 4px; }
+.poke-inspector { display: grid; gap: 18px; padding: 21px; background: #202126; }
+.poke-inspector h2 { font-size: 16px; font-weight: 700; letter-spacing: -.02em; }
+.poke-upload {
+  position: relative; display: flex; align-items: center; gap: 12px; min-height: 72px;
+  padding: 12px; border: 1px dashed #70717b; border-radius: 6px; background: #25262d;
+}
+.poke-upload:hover { background: #30313a; }
+.poke-upload:has(input:focus-visible) { outline: 2px solid #ff8691; outline-offset: 3px; }
+.poke-upload > svg { flex: none; color: #ff8996; }
+.poke-upload > span { min-width: 0; }
+.poke-upload strong, .poke-upload small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.poke-upload strong { font-size: 13px; font-weight: 650; }
+.poke-upload small { margin-top: 3px; font-size: 11px; color: var(--poke-muted); }
+.poke-upload input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+.poke-upload input:disabled { cursor: default; }
+.poke-note, .poke-format { color: var(--poke-muted); font-size: 12px; line-height: 1.55; }
+.poke-note { margin-top: -7px; }
+.poke-field { display: grid; gap: 7px; font-size: 13px; font-weight: 600; }
+.poke-field > span, .poke-progress > span { display: flex; justify-content: space-between; }
+.poke-field output, .poke-progress output { color: #ff9ea8; font-variant-numeric: tabular-nums; }
+.poke-field input[type=text] {
+  width: 100%; min-width: 0; min-height: 44px; padding: 8px 11px; color: var(--poke-ink);
+  background: #18191d; border: 1px solid #56565f; border-radius: 6px; font-size: 13px;
+}
+.poke-field input::placeholder { color: var(--poke-muted); }
+.poke-beats { display: flex; gap: 6px; border-top: 1px solid var(--poke-line); padding-top: 15px; }
+.poke-beats button {
+  flex: 1; padding: 0 6px; min-height: 44px; border-radius: 5px;
+  background: #2e2f37; color: #e0dfe4; font-size: 11px; white-space: nowrap;
+}
+.poke-beats button[aria-pressed=true] { background: #493037; color: #ffb5bf; }
+.poke-beats button:not(:disabled):hover { background: #4f3840; color: #ffe8eb; }
+.poke-format { margin-top: -6px; font-family: var(--font-mono), monospace; font-size: 10px; }
+.poke-error { color: #ffb6bf; font-size: 12px; line-height: 1.55; }
+.poke-progress { display: grid; gap: 8px; font-size: 12px; }
+.poke-progress progress { width: 100%; height: 6px; accent-color: var(--poke-red); }
+.poke-progress button { min-height: 44px; text-align: left; color: #ffb5bf; text-decoration: underline; }
+.poke-clean .poke-wrap { width: min(100%, 840px); padding: 0; }
+.poke-clean .poke-workspace { display: block; }
+.poke-clean .poke-preview { border: 0; border-radius: 0; }
+.poke-clean .poke-view { padding: 0; }
+.poke-clean .poke-view canvas { width: min(100%, calc((100dvh - 64px) * .5625)); }
+
+@media (max-width: 740px) {
+  .poke-wrap { width: calc(100% - 28px); padding-block: 16px; }
+  .poke-workspace { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .poke-view { padding: 10px; }
+  .poke-view canvas { width: min(100%, 300px, max(180px, calc((100dvh - 242px) * .5625))); }
+  .poke-transport { padding-inline: 8px; gap: 6px; }
+  .poke-time small { display: none; }
+  .poke-inspector { padding: 17px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .poke-studio button { transition: none; }
+}

@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { REEL_LOOKS } from './reelLooks';
-import type { ReelSettings, AspectRatio } from '../types';
+import type { ReelSettings, AspectRatio } from '../settings';
 
 interface Props {
   settings: ReelSettings;

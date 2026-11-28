@@ -7,8 +7,8 @@
  * badges, and layout of ReelCanvas.tsx.
  */
 
-import { reelLook } from '../components/reelLooks';
-import type { AspectRatio } from '../types';
+import { reelLook } from './components/reelLooks';
+import type { AspectRatio } from './settings';
 
 export interface CompositeRecordOptions {
   /** Source: the full reel wrapper div (for dimension reference) */

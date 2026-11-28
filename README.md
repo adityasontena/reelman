@@ -1,50 +1,31 @@
-# Hydrilla AI — 3D Reel & Video Studio 🎬✨
+# Hydrilla AI 3D Reel Studio
 
-A dedicated, standalone studio for creating viral 2-column Image-to-3D comparison Reels (9:16 vertical video format) for Instagram, TikTok, and YouTube Shorts.
+A Next.js App Router workspace for composing 3D scenes, comparison reels, and posters. Preview and render projects in the browser.
 
----
+## Run locally
 
-## 🌟 Key Features
-
-1. **Exact 2-Column Split Reel Layout**:
-   - **Column 1 (Left)**: Reference 2D Input Image with glowing border and "Input 2D" badge.
-   - **Column 2 (Right)**: Interactive 3D Turntable with real-time continuous 360° rotation, realistic shadows, and studio lighting.
-2. **Hydrilla AI Branding**:
-   - Official Hydrilla AI logo prominently centered at the top.
-   - Sleek subtitle pill: `"Image-to-3D Generation"`.
-   - Bottom watermark: `"hydrilla.ai | 360° SPIN"`.
-3. **Only 2 Inputs Needed**:
-   - **Upload 2D Image** (drag & drop PNG/JPG or click to upload).
-   - **Upload 3D Model** (drag & drop `.glb` / `.gltf` or click to upload).
-   - Pre-loaded with demo assets on start, so it looks great immediately.
-4. **Recording Options**:
-   - **Clean Mode (H or Space)**: Completely hides all toolbars and settings for clean screen recording (OBS, phone camera, QuickTime, Game Bar). Press `ESC` or `H` to return.
-   - **1-Click Record Video**: Direct browser video recording (`MediaRecorder`) that records one full 360° turn and automatically downloads the video file!
-5. **Customizable Reel Themes**:
-   - Backgrounds: **Hydrilla Teal Glow**, **Dark Studio Void**, **Obsidian Glow**, **Cyber Slate**, **OLED Black**, and **Silver Studio**.
-   - Turntable Speed Slider (0.2x to 3.0x), reverse direction, wireframe mesh overlay, and shadows toggle.
-   - Aspect Ratio Switcher: **9:16 Reel** (default), **1:1 Square**, and **16:9 Landscape**.
-
----
-
-## 🚀 How to Run
-
-From this folder (`D:\hydilla M`):
-
-```bash
+```sh
+pnpm install
 pnpm dev
 ```
 
-Or simply double-click **`start.bat`**.
+Open [Hydrilla Studio](http://localhost:5173). On Windows, you can also run `start.bat`. For a production check, run `pnpm build` followed by `pnpm start`.
 
-Then open **[http://localhost:5173](http://localhost:5173)** in your browser.
+| Studio | Route | Workflow |
+| --- | --- | --- |
+| Showcase | `/` | Build a reel from reference images and 3D models |
+| Model Showcase | `/models` | Compose and film up to nine models in one 3D scene |
+| Split | `/split` | Compare a reference image with a 3D turntable |
+| Poster | `/poster` | Compose and export branded posters |
+| Ben 10 | `/ben-10` | Edit and preview the existing reel template |
 
----
+## Model Showcase
 
-## ⌨️ Keyboard Shortcuts
+1. Use **Add models** or drop GLB, glTF, or 3DS files in the asset panel. For models with external textures or buffers, import those files with the model. Remove the demo models to free their slots.
+2. Choose **Automatic**, **3 × 2**, or **3 × 3** to arrange and frame the models. The **Scene** tab also controls the stage, lighting, and backdrop. Use the **Model** sliders to move, resize, tilt, or spin each asset.
+3. Drag the canvas to orbit, right-drag to pan, or scroll to zoom. The **Camera** tab has view presets and sliders for framing. Choose landscape, portrait, or square framing in the viewport.
+4. Play or scrub the timeline to check motion. **Export video** renders the scene from the selected camera in Full HD or 4K. The rendered video opens in the viewport for playback and download. The MP4 option uses WebM if a compatible MP4 encoder is unavailable. Export renders every frame at the selected resolution and frame rate.
 
-| Shortcut | Action |
-| :--- | :--- |
-| `H` or `ESC` | Toggle Clean Presentation Mode (hides all UI for screen recording) |
-| `Space` | Pause / Resume 360° Turntable Rotation |
-| Drag & Drop | Drop any Image or `.glb` file anywhere on screen to load |
+Press **H** to toggle the focused preview and **Esc** to close it. In Split, **Space** toggles turntable rotation. Model Showcase automatically saves uploaded models and their referenced files, the backdrop, scene settings, and camera in the current browser. The project reopens when you return to the editor or reload the page. Download completed videos before leaving the route.
+
+Route entry points are in `app/`. Studio implementations and their feature-specific components are in `src/templates/`. Shared layout and navigation live in `src/studio/`.

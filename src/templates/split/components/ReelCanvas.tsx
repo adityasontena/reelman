@@ -1,7 +1,7 @@
 import React, { forwardRef } from 'react';
 import { ModelViewer3D } from './ModelViewer3D';
 import { reelLook } from './reelLooks';
-import type { ReelSettings } from '../types';
+import type { ReelSettings } from '../settings';
 
 interface ReelCanvasProps {
   imageUrl:  string | null;

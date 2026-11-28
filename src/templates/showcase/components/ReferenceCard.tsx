@@ -1,6 +1,6 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
-import type { ImageLook } from './looks';
-import { STAGE } from './manifest';
+import type { ImageLook } from '../looks';
+import { STAGE } from '../manifest';
 
 interface Props {
   imageUrl: string | null;

@@ -5,6 +5,7 @@ dist/
 *.local
 *.log
 tsconfig.tsbuildinfo
+.taste-skill/
 
 # Local environment files
 .env

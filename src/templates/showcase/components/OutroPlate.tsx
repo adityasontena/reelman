@@ -1,6 +1,6 @@
 import React from 'react';
 import { BrandLockup } from './BrandLockup';
-import type { OutroLook } from './looks';
+import type { OutroLook } from '../looks';
 
 interface Props {
   look: OutroLook;
