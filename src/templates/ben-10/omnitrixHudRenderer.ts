@@ -11,6 +11,7 @@
  */
 
 import { type AlienSilhouetteData } from './alienSilhouettes';
+import { prepareImageArtwork, prepareVectorArtwork, type DialArtwork } from './dialArtwork';
 import { type OmnitrixWatchStyle } from './types';
 
 export interface OmnitrixHudOptions {
@@ -32,14 +33,12 @@ export class OmnitrixWatchHud {
   public readonly rx = 122; // half-width
   public readonly ry = 175; // half-height
 
-  // Images
   private baseWatchImg: HTMLImageElement | null = null;
-  private alien1CustomImg: HTMLImageElement | null = null;
-  private alien2CustomImg: HTMLImageElement | null = null;
-
-  // Active Aliens
-  private alien1Data: AlienSilhouetteData | null = null;
-  private alien2Data: AlienSilhouetteData | null = null;
+  private vectorArtwork = new Map<string, DialArtwork>();
+  private selectedArtwork: DialArtwork | null = null;
+  private customArtwork: DialArtwork | null = null;
+  private imageRequest = 0;
+  private useSilhouette = true;
 
   // Animation state
   public slideProgress: number = 0; // 0.0 = Omnitrix insignia, 1.0 = selected alien
@@ -51,9 +50,6 @@ export class OmnitrixWatchHud {
   public flashIntensity: number = 0; // 0.0 to 1.0
   public audioBlinkIntensity: number = 0; // 0.0 to 1.0 (synchronized to sound)
   public idleTimer: number = 0;
-
-  // Silhouette filter mode
-  public alien2AsSilhouette: boolean = true;
 
   private onSlideComplete?: () => void;
 
@@ -90,6 +86,7 @@ export class OmnitrixWatchHud {
   }
 
   public setWatchStyle(style: OmnitrixWatchStyle) {
+    if (this.watchStyle === style) return;
     this.watchStyle = style;
     if (style === 'hologram') {
       this.loadBaseWatchImage('/assets/omnitrix_wrist_clean.png');
@@ -98,52 +95,35 @@ export class OmnitrixWatchHud {
     }
   }
 
-  public setAliens(alien1: AlienSilhouetteData, alien2: AlienSilhouetteData) {
-    this.alien1Data = alien1;
-    this.alien2Data = alien2;
-
-    // Load alien 1 image if available
-    if (alien1.imageUrl) {
-      const img1 = new Image();
-      img1.crossOrigin = 'anonymous';
-      img1.onload = () => {
-        this.alien1CustomImg = img1;
-        this.render();
-      };
-      img1.src = alien1.imageUrl;
-    } else {
-      this.alien1CustomImg = null;
+  public setDialAlien(alien: AlienSilhouetteData) {
+    let artwork = this.vectorArtwork.get(alien.id) ?? null;
+    if (!artwork) {
+      artwork = prepareVectorArtwork(alien.svgPath, this.rx, this.ry);
+      if (artwork) this.vectorArtwork.set(alien.id, artwork);
     }
-
-    // Load alien 2 image if available
-    if (alien2.imageUrl) {
-      const img2 = new Image();
-      img2.crossOrigin = 'anonymous';
-      img2.onload = () => {
-        this.alien2CustomImg = img2;
-        this.render();
-      };
-      img2.src = alien2.imageUrl;
-    } else {
-      this.alien2CustomImg = null;
-    }
-
-    this.render();
+    this.selectedArtwork = artwork;
+    this.setDialImage(alien.imageUrl ?? null);
   }
 
-  public setAlien2CustomImage(url: string | null) {
-    if (!url) {
-      this.alien2CustomImg = null;
-      this.render();
-      return;
-    }
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      this.alien2CustomImg = img;
+  public setDialImage(url: string | null) {
+    const request = ++this.imageRequest;
+    this.customArtwork = null;
+    this.render();
+    if (!url) return;
+
+    const image = new Image();
+    image.crossOrigin = 'anonymous';
+    image.onload = () => {
+      if (request !== this.imageRequest) return;
+      this.customArtwork = prepareImageArtwork(image, this.rx, this.ry);
       this.render();
     };
-    img.src = url;
+    image.src = url;
+  }
+
+  public setDialImageSilhouette(enabled: boolean) {
+    this.useSilhouette = enabled;
+    this.render();
   }
 
   public triggerSlide(target: 0 | 1) {
@@ -247,9 +227,8 @@ export class OmnitrixWatchHud {
       ctx.strokeStyle = '#b5f268'; ctx.lineWidth = 2; ctx.stroke();
       ctx.clip();
       const offset = (1 - progress) * 320;
-      if (this.alien2Data && offset < 280) {
-        this.drawAlienFigure(this.alien2Data, this.alien2CustomImg, this.cx + offset, this.cy, this.alien2AsSilhouette);
-      }
+      const artwork = this.customArtwork ?? this.selectedArtwork;
+      if (offset < 280) artwork?.(ctx, this.cx + offset, this.cy, this.useSilhouette);
       ctx.fillStyle = 'rgba(0,20,5,0.05)';
       for (let y = this.cy - this.ry; y < this.cy + this.ry; y += 4) ctx.fillRect(this.cx - this.rx, y, this.rx * 2, 1);
       ctx.restore();
@@ -366,68 +345,10 @@ export class OmnitrixWatchHud {
     }
   }
 
-  private drawAlienFigure(
-    alien: AlienSilhouetteData,
-    customImg: HTMLImageElement | null,
-    centerX: number,
-    centerY: number,
-    forceSilhouette: boolean
-  ) {
-    const ctx = this.ctx;
-
-    // Case 1: Custom image provided (PNG / JPG)
-    if (customImg && customImg.complete && customImg.naturalWidth > 0) {
-      const maxDim = 260;
-      const aspect = customImg.naturalWidth / customImg.naturalHeight;
-      let drawW = maxDim * aspect;
-      let drawH = maxDim;
-      if (aspect > 1) {
-        drawW = maxDim;
-        drawH = maxDim / aspect;
-      }
-
-      ctx.save();
-      if (forceSilhouette) {
-        // Render as dark omnitrix silhouette
-        ctx.drawImage(customImg, centerX - drawW / 2, centerY - drawH / 2, drawW, drawH);
-        ctx.globalCompositeOperation = 'source-atop';
-        ctx.fillStyle = '#08120c';
-        ctx.fillRect(centerX - drawW / 2, centerY - drawH / 2, drawW, drawH);
-      } else {
-        // Full color preview
-        ctx.drawImage(customImg, centerX - drawW / 2, centerY - drawH / 2, drawW, drawH);
-      }
-      ctx.restore();
-      return;
-    }
-
-    // Case 2: Vector SVG Silhouette
-    if (alien.svgPath) {
-      try {
-        const path = new Path2D(alien.svgPath);
-        ctx.save();
-        // The SVG paths are defined in a 100x130 box.
-        // We scale ~2.1x to fit comfortably inside the diamond (width ~210, height ~273).
-        const scale = 2.05;
-        ctx.translate(centerX - 50 * scale, centerY - 65 * scale);
-        ctx.scale(scale, scale);
-        ctx.fillStyle = '#08120c'; // Solid deep charcoal black
-        ctx.fill(path);
-        ctx.restore();
-      } catch (err) {
-        // Fallback simple silhouette if Path2D encounters any issue
-        ctx.save();
-        ctx.fillStyle = '#08120c';
-        ctx.beginPath();
-        ctx.arc(centerX, centerY - 50, 22, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillRect(centerX - 28, centerY - 25, 56, 95);
-        ctx.restore();
-      }
-    }
-  }
-
   public destroy() {
+    this.imageRequest++;
+    this.vectorArtwork.clear();
+    this.selectedArtwork = this.customArtwork = null;
     this.canvas.width = 1;
     this.canvas.height = 1;
   }

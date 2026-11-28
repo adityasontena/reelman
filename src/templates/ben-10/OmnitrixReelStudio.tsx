@@ -42,7 +42,8 @@ export const OmnitrixReelStudio: React.FC = () => {
     if (!canvasRef.current || !containerRef.current) return;
     const stage = new OmnitrixThreeStage({ canvas: canvasRef.current, container: containerRef.current });
     stageRef.current = stage;
-    stage.setAliens(OMNITRIX_ALIEN_PRESETS[0], OMNITRIX_ALIEN_PRESETS[1]);
+    const currentAlien = OMNITRIX_ALIEN_PRESETS.find((alien) => alien.id === configRef.current.activeAlienId);
+    if (currentAlien) stage.setDialAlien(currentAlien);
     const startTime = Number(new URLSearchParams(window.location.search).get('t'));
     if (Number.isFinite(startTime) && startTime > 0) stage.seek(Math.min(startTime, OMNITRIX_TIMING.duration));
     stage.loadAlienModel('/demo/sample-model.glb').then(() => {
@@ -74,6 +75,13 @@ export const OmnitrixReelStudio: React.FC = () => {
     stageRef.current?.pause(); omnitrixAudio.stopCustomAudio();
     stageRef.current?.seek(value); setTime(value); setPlaying(false);
   }, []);
+
+  const previewDial = () => {
+    seek(OMNITRIX_TIMING.lock);
+    if (window.matchMedia('(max-width: 740px)').matches) {
+      containerRef.current?.scrollIntoView({ block: 'center' });
+    }
+  };
 
   const togglePlay = useCallback(async () => {
     const stage = stageRef.current;
@@ -115,7 +123,15 @@ export const OmnitrixReelStudio: React.FC = () => {
     if (!/^image\/(png|jpeg|webp)$/.test(file.type)) { setError('Choose a PNG, JPG or WebP image.'); return; }
     const url = URL.createObjectURL(file); urls.current.push(url);
     patch({ customImageUrl: url }); setImageName(file.name); setError('');
-    stageRef.current?.setAlien2CustomImage(url);
+    stageRef.current?.setDialImage(url);
+  };
+
+  const selectDialAlien = (id: string) => {
+    const alien = OMNITRIX_ALIEN_PRESETS.find((item) => item.id === id);
+    if (!alien) return;
+    patch({ activeAlienId: alien.id, alienName: alien.name, alienSpecies: alien.species, alienHomeworld: alien.homeworld, customImageUrl: null });
+    stageRef.current?.setDialAlien(alien);
+    setImageName('Built-in alien silhouette');
   };
 
   const handleExport = async () => {
@@ -173,14 +189,20 @@ export const OmnitrixReelStudio: React.FC = () => {
               <label className="omni-upload"><span className="omni-upload-icon"><Layers3 size={23} strokeWidth={1.4} /></span><strong>{loading ? 'Loading model…' : 'Upload 3D model'}</strong><span>{config.customModelName || 'GLB · textures included'}</span><ArrowUpRight size={16} className="omni-upload-arrow" /><input type="file" accept=".glb" disabled={loading} aria-label="Upload 3D model" onChange={(event) => { void modelUpload(event.target.files?.[0]); event.target.value = ''; }} /></label>
               {!config.customModelName && <p className="omni-hint">The preview uses a demo character. Upload your alien model for the final reel.</p>}
               <label className="omni-upload omni-upload-compact"><ImagePlus size={22} strokeWidth={1.4} /><span><strong>Dial image</strong><small>{imageName}</small></span><ChevronRight size={16} /><input type="file" accept="image/png,image/jpeg,image/webp" aria-label="Upload dial image" onChange={(event) => { imageUpload(event.target.files?.[0]); event.target.value = ''; }} /></label>
-              <label className="omni-field">Alien profile<select value={config.activeAlienId} onChange={(event) => { const alien = OMNITRIX_ALIEN_PRESETS.find((item) => item.id === event.target.value)!; patch({ activeAlienId: alien.id, alienName: alien.name, alienSpecies: alien.species, alienHomeworld: alien.homeworld, customImageUrl: null }); stageRef.current?.setAliens(OMNITRIX_ALIEN_PRESETS[0], alien); stageRef.current?.setAlien2CustomImage(null); setImageName('Built-in alien silhouette'); }} >{OMNITRIX_ALIEN_PRESETS.map((alien) => <option value={alien.id} key={alien.id}>{alien.name}</option>)}</select></label>
+              <label className="omni-field">
+                Alien profile
+                <select value={config.activeAlienId} onChange={(event) => selectDialAlien(event.target.value)}>
+                  {OMNITRIX_ALIEN_PRESETS.map((alien) => <option value={alien.id} key={alien.id}>{alien.name}</option>)}
+                </select>
+              </label>
+              {config.watchDisplayMode === 'classic' && <button type="button" className="omni-btn omni-wide" onClick={previewDial}>Preview dial</button>}
               <label className="omni-field">Reel title<input value={config.alienName} maxLength={38} onChange={(event) => patch({ alienName: event.target.value })} /></label>
               <div className="omni-two-fields"><label className="omni-field">Species<input value={config.alienSpecies} maxLength={35} onChange={(event) => patch({ alienSpecies: event.target.value })} /></label><label className="omni-field">Homeworld<input value={config.alienHomeworld} maxLength={35} onChange={(event) => patch({ alienHomeworld: event.target.value })} /></label></div>
             </>}
             {tab === 'style' && <>
               <div className="omni-section-head"><h2>An unmistakable identity.</h2><p>Electric lime, deep graphite and a clean cinematic title treatment.</p></div>
               <span className="omni-label">Watch presentation</span><div className="omni-style-options">{([{ id: 'classic', label: 'Classic dial', image: '/assets/omnitrix_watch_clean_base.png', note: 'Original series' }, { id: 'hologram', label: 'Hologram', image: '/assets/omnitrix_wrist_clean.png', note: 'Alien Force' }] as const).map((item) => <button key={item.id} className={config.watchDisplayMode === item.id ? 'selected' : ''} aria-pressed={config.watchDisplayMode === item.id} onClick={() => patch({ watchDisplayMode: item.id })}><img src={item.image} alt="" /><span>{item.label}{config.watchDisplayMode === item.id && <Check size={13} />}</span><small>{item.note}</small></button>)}</div>
-              <label className="omni-toggle"><span>Silhouette on dial<small>Keep the selected form a mystery.</small></span><input type="checkbox" checked={silhouette} onChange={(event) => { setSilhouette(event.target.checked); if (stageRef.current) stageRef.current.hud.alien2AsSilhouette = event.target.checked; }} /></label>
+              <label className="omni-toggle"><span>Silhouette on dial<small>Use a transparent image for a solid silhouette.</small></span><input type="checkbox" checked={silhouette} onChange={(event) => { setSilhouette(event.target.checked); stageRef.current?.hud.setDialImageSilhouette(event.target.checked); }} /></label>
               <div className="omni-note"><span className="omni-note-swatch" /><div><strong>Omnitrix signature</strong><p>The title and green flash are included in your exported reel.</p></div></div>
             </>}
             {tab === 'motion' && <>

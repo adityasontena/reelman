@@ -235,13 +235,13 @@ export class OmnitrixThreeStage {
     this.watchPlaneMesh.scale.set(width, height, 1);
   }
 
-  public setAliens(alien1: AlienSilhouetteData, alien2: AlienSilhouetteData) {
-    this.hud.setAliens(alien1, alien2);
+  public setDialAlien(alien: AlienSilhouetteData) {
+    this.hud.setDialAlien(alien);
     this.hudTexture.needsUpdate = true;
   }
 
-  public setAlien2CustomImage(url: string | null) {
-    this.hud.setAlien2CustomImage(url);
+  public setDialImage(url: string | null) {
+    this.hud.setDialImage(url);
     this.hudTexture.needsUpdate = true;
   }
 
