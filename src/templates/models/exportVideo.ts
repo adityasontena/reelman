@@ -14,7 +14,7 @@ export function videoSize(aspect: Aspect, resolution: ExportSettings['resolution
 }
 
 export async function exportVideo(
-  stage: ModelStage, aspect: Aspect, duration: number, settings: ExportSettings,
+  stage: Pick<ModelStage, 'beginExport'>, aspect: Aspect, duration: number, settings: ExportSettings,
   onProgress: (value: number) => void, signal: AbortSignal,
 ): Promise<ExportedVideo> {
   const { BufferTarget, CanvasSource, Mp4OutputFormat, Output, Quality, WebMOutputFormat, canEncodeVideo } = await import('mediabunny');

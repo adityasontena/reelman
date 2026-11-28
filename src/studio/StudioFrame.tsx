@@ -13,6 +13,7 @@ const studios = [
   { id: 'split', href: '/split', name: 'Split' },
   { id: 'poster', href: '/poster', name: 'Poster' },
   { id: 'ben-10', href: '/ben-10', name: 'Ben 10' },
+  { id: 'pokemon', href: '/pokemon', name: 'Pokémon' },
 ] as const;
 
 export interface StudioControls {

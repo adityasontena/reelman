@@ -85,8 +85,8 @@
     padding: 5px 10px;
   }
   .studio-brand { min-height: 33px; }
-  .studio-links { gap: 2px; }
-  .studio-link { min-height: 44px; padding-inline: clamp(4px, 1.6vw, 10px); font-size: 11px; }
+  .studio-links { gap: 2px; flex-wrap: wrap; }
+  .studio-link { min-height: 44px; padding-inline: clamp(4px, 1vw, 8px); font-size: 11px; }
 }
 
 @media (max-width: 360px) {
